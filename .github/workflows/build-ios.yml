@@ -106,5 +106,5 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-ios-{0}', github.run_number)) }}
           name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'iOS 构建') }}"
-          generate_release_notes: true
+          generate_release_notes: false
           files: dist-ios/yinwu-ios.ipa
