@@ -2,6 +2,12 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine;
+use lofty::config::ParseOptions;
+use lofty::file::AudioFile;
+use lofty::prelude::*;
+use lofty::probe::Probe;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -9,6 +15,7 @@ use crate::storage::TrackRecord;
 
 const MAX_SCAN_DEPTH: usize = 8;
 const MAX_LOCAL_TRACKS: usize = 5000;
+const MAX_COVER_BYTES: usize = 512 * 1024;
 
 const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "wma", "alac", "aiff",
@@ -32,15 +39,18 @@ fn is_supported_audio(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn parse_artist_and_title(stem: &str) -> (String, String) {
-    if let Some((left, right)) = stem.split_once(" - ") {
-        let artist = left.trim();
-        let title = right.trim();
-        if !artist.is_empty() && !title.is_empty() {
-            return (artist.to_string(), title.to_string());
+/// Parse fallback title and artist from filename stem, prioritizing song title as primary display.
+fn parse_fallback_title_and_artist(stem: &str) -> (String, String) {
+    let clean = stem.trim();
+    if let Some((left, right)) = clean.split_once(" - ") {
+        let l = left.trim();
+        let r = right.trim();
+        if !l.is_empty() && !r.is_empty() {
+            // Conventionally `Artist - Title` puts title on the right
+            return (r.to_string(), l.to_string());
         }
     }
-    ("本地音乐".to_string(), stem.trim().to_string())
+    (clean.to_string(), "未知歌手".to_string())
 }
 
 fn read_sidecar_lrc(audio_path: &Path) -> Option<String> {
@@ -51,6 +61,68 @@ fn read_sidecar_lrc(audio_path: &Path) -> Option<String> {
     fs::read_to_string(&lrc_path)
         .ok()
         .filter(|s| !s.trim().is_empty())
+}
+
+struct EmbeddedMetadata {
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    duration: f64,
+    cover: Option<String>,
+}
+
+fn read_embedded_metadata(path: &Path) -> EmbeddedMetadata {
+    let mut meta = EmbeddedMetadata {
+        title: None,
+        artist: None,
+        album: None,
+        duration: 0.0,
+        cover: None,
+    };
+
+    let Ok(probe) = Probe::open(path) else {
+        return meta;
+    };
+    let Ok(tagged_file) = probe
+        .options(ParseOptions::new().read_picture(true))
+        .read()
+    else {
+        return meta;
+    };
+
+    meta.duration = tagged_file.properties().duration().as_secs_f64();
+
+    if let Some(tag) = tagged_file
+        .primary_tag()
+        .or_else(|| tagged_file.first_tag())
+    {
+        meta.title = tag
+            .title()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        meta.artist = tag
+            .artist()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        meta.album = tag
+            .album()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        if let Some(pic) = tag.pictures().first() {
+            let data = pic.data();
+            if !data.is_empty() && data.len() <= MAX_COVER_BYTES {
+                let mime = pic
+                    .mime_type()
+                    .map(|m| m.as_str())
+                    .unwrap_or("image/jpeg");
+                let b64 = BASE64_STANDARD.encode(data);
+                meta.cover = Some(format!("data:{mime};base64,{b64}"));
+            }
+        }
+    }
+
+    meta
 }
 
 fn collect_audio_files(
@@ -73,7 +145,6 @@ fn collect_audio_files(
         }
         let path = entry.path();
         if path.is_dir() {
-            // Skip hidden directories
             let hidden = path
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -98,15 +169,25 @@ fn collect_audio_files(
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("未命名曲目");
-        let (artist, title) = parse_artist_and_title(stem);
-        let album = path
+        let (fallback_title, fallback_artist) = parse_fallback_title_and_artist(stem);
+        let folder_album = path
             .parent()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
             .unwrap_or("本地文件夹")
             .to_string();
 
-        let path_str = canonical.to_string_lossy().to_string();
+        let embedded = read_embedded_metadata(&canonical);
+        let title = embedded.title.unwrap_or(fallback_title);
+        let artist = embedded.artist.unwrap_or(fallback_artist);
+        let album = embedded.album.unwrap_or(folder_album);
+
+        // Normalize Windows extended-length prefix (\\?\) so path strings stay clean
+        let raw_path = canonical.to_string_lossy().to_string();
+        let path_str = raw_path
+            .strip_prefix(r"\\?\")
+            .map(|s| s.to_string())
+            .unwrap_or(raw_path);
         let lrc = read_sidecar_lrc(&canonical);
 
         tracks.push(TrackRecord {
@@ -114,8 +195,8 @@ fn collect_audio_files(
             title,
             artist,
             album,
-            duration: 0.0,
-            cover: None,
+            duration: embedded.duration,
+            cover: embedded.cover,
             platform: "local".to_string(),
             songmid: Some(path_str),
             url: None,

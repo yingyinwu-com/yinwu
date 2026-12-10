@@ -120,6 +120,15 @@ export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeH
  */
 export function needsAudioProxy(url: string, headers?: Record<string, string>): boolean {
   const normalized = url.trim().toLowerCase();
+  // Never re-proxy URLs already served by our local 127.0.0.1 / localhost audio relay
+  if (
+    normalized.startsWith('http://127.0.0.1:') ||
+    normalized.startsWith('http://localhost:') ||
+    normalized.startsWith('data:') ||
+    normalized.startsWith('blob:')
+  ) {
+    return false;
+  }
   if (normalized.startsWith('http://')) {
     return true;
   }

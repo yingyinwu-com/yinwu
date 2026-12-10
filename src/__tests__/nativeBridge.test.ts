@@ -32,7 +32,7 @@ describe('原生桥接契约与音频代理判定', () => {
     expect(resp.body).toBe('{"error":"forbidden"}');
   });
 
-  it('准确判定需要本地音频中继的 http 明文流与防盗链流', () => {
+  it('准确判定需要本地音频中继的 http 明文流与防盗链流，并放行本地回环流', () => {
     expect(needsAudioProxy('http://stream.example.com/live.mp3')).toBe(true);
     expect(
       needsAudioProxy('https://cdn.example.com/track.m4a', {
@@ -40,5 +40,7 @@ describe('原生桥接契约与音频代理判定', () => {
       })
     ).toBe(true);
     expect(needsAudioProxy('https://cdn.example.com/open.mp3')).toBe(false);
+    expect(needsAudioProxy('http://127.0.0.1:54321/local/token123')).toBe(false);
+    expect(needsAudioProxy('http://localhost:1420/stream/abc')).toBe(false);
   });
 });

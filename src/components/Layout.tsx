@@ -50,6 +50,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const triggerGlobalSearch = usePlayerStore((s) => s.triggerGlobalSearch);
   const theme = usePlayerStore((s) => s.settings.theme);
   const toggleTheme = usePlayerStore((s) => s.toggleTheme);
+  const updateInfo = usePlayerStore((s) => s.updateInfo);
   const toasts = usePlayerStore((s) => s.toasts);
   const dismissToast = usePlayerStore((s) => s.dismissToast);
 
@@ -88,7 +89,10 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {item.id === 'settings' && updateInfo?.hasUpdate && (
+                    <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="发现新版本" />
+                  )}
                 </button>
               );
             })}
@@ -120,7 +124,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {/* Main Workspace Area */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Top Bar */}
-          <header className="safe-top shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 border-b border-slate-200/70 dark:border-slate-800/70 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
+          <header className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pb-3.5 border-b border-slate-200/70 dark:border-slate-800/70 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
             <div className="flex items-center gap-2 md:hidden shrink-0">
               <img src="/icon.svg" alt="音屋" className="w-7 h-7 rounded-lg" />
               <span className="font-bold text-base">音屋</span>

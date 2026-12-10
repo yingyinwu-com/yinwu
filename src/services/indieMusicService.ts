@@ -27,6 +27,11 @@ interface JamendoTrackItem {
 }
 
 interface JamendoApiResponse {
+  headers?: {
+    status?: string;
+    code?: number;
+    error_message?: string;
+  };
   results?: JamendoTrackItem[];
 }
 
@@ -60,6 +65,9 @@ export async function fetchJamendoTracks(options: {
   }
 
   const parsed = JSON.parse(resp.body) as JamendoApiResponse;
+  if (parsed.headers?.status === 'failed') {
+    throw new Error('Jamendo 公共通道暂不可用，请在「系统设置」填写您的 Jamendo Client ID 或使用 Audius 乐库');
+  }
   const items = parsed.results ?? [];
 
   return items

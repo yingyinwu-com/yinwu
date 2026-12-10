@@ -15,6 +15,7 @@ import {
 } from '../bridge/nativeBridge';
 import { audioEngine } from '../player/audioEngine';
 import { lxSourceManager } from '../runtime/lxManager';
+import { checkLatestRelease, type UpdateCheckResult } from '../services/updateService';
 import type {
   AppPage,
   AppStoreData,
@@ -58,6 +59,9 @@ interface PlayerStoreState {
   defaultMusicDir: string;
   scannedLocalDirs: string[];
   isScanningLocal: boolean;
+
+  updateInfo: UpdateCheckResult | null;
+  isCheckingUpdate: boolean;
 
   queue: Track[];
   currentIndex: number;
@@ -124,6 +128,7 @@ interface PlayerStoreState {
   removeLocalMusicFolder: (dir: string) => Promise<void>;
 
   // Settings & backup
+  checkForUpdates: (silent?: boolean) => Promise<void>;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   updateSettings: (patch: Partial<PlayerSettings>) => void;
@@ -195,6 +200,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   defaultMusicDir: '',
   scannedLocalDirs: [],
   isScanningLocal: false,
+
+  updateInfo: null,
+  isCheckingUpdate: false,
 
   queue: [],
   currentIndex: -1,
@@ -291,6 +299,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
         })
         .catch(() => {});
       void get().scanLocalLibrary(true);
+      setTimeout(() => {
+        void get().checkForUpdates(true);
+      }, 3000);
 
       void syncTrayState(null, false, mergedSettings.minimizeToTray);
 
@@ -812,6 +823,27 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     get().updateSettings({ localMusicDirs: nextDirs });
     await get().scanLocalLibrary(true);
     get().showToast('已移除该自定义文件夹', 'info');
+  },
+
+  checkForUpdates: async (silent = false) => {
+    set({ isCheckingUpdate: true });
+    try {
+      const info = await checkLatestRelease();
+      set({ updateInfo: info });
+      if (!silent) {
+        if (info.hasUpdate) {
+          get().showToast(`发现新版本 v${info.latestVersion}，可立即下载升级`, 'success');
+        } else {
+          get().showToast(`当前已是最新版本 (v${info.currentVersion})`, 'info');
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        get().showToast(err instanceof Error ? err.message : '检查更新失败', 'error');
+      }
+    } finally {
+      set({ isCheckingUpdate: false });
+    }
   },
 
   setTheme: (theme) => {
