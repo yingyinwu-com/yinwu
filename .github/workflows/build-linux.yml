@@ -73,13 +73,26 @@ jobs:
           args: '--bundles deb,appimage'
           includeDebug: false
 
+      - name: 规范 Linux 安装包文件名
+        run: |
+          mkdir -p dist-linux
+          for f in src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb; do
+            [ -e "$f" ] || continue
+            base=$(basename "$f")
+            case "$base" in
+              _*) new_name="YinWu${base}" ;;
+              YinWu*) new_name="$base" ;;
+              *) new_name="YinWu_${base}" ;;
+            esac
+            cp "$f" "dist-linux/$new_name"
+          done
+          ls -lh dist-linux
+
       - name: 上传 Linux 构建产物
         uses: actions/upload-artifact@v4
         with:
           name: yinwu-linux-x86_64
-          path: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
+          path: dist-linux/*
 
       - name: 发布到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true || inputs.publish_release == 'true'
@@ -88,6 +101,4 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-linux-{0}', github.run_number)) }}
           name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'Linux 构建') }}"
           generate_release_notes: true
-          files: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
+          files: dist-linux/*

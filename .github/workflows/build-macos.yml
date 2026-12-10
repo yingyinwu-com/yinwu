@@ -62,11 +62,25 @@ jobs:
           args: '--target universal-apple-darwin'
           includeDebug: false
 
+      - name: 规范 macOS 安装包文件名
+        run: |
+          mkdir -p dist-macos
+          for f in src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do
+            base=$(basename "$f")
+            case "$base" in
+              _*) new_name="YinWu${base}" ;;
+              YinWu*) new_name="$base" ;;
+              *) new_name="YinWu_${base}" ;;
+            esac
+            cp "$f" "dist-macos/$new_name"
+          done
+          ls -lh dist-macos
+
       - name: 上传 macOS 构建产物
         uses: actions/upload-artifact@v4
         with:
           name: yinwu-macos-universal
-          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: dist-macos/*.dmg
 
       - name: 发布到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true || inputs.publish_release == 'true'
@@ -75,4 +89,4 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-mac-{0}', github.run_number)) }}
           name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'macOS 构建') }}"
           generate_release_notes: true
-          files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          files: dist-macos/*.dmg
