@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      release_tag:
+        description: '可选：指定要补充上传的 Release 标签（如 v1.0.3）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -101,13 +106,6 @@ jobs:
               -dname "CN=YinWu, OU=Audio, O=YinWu, L=Beijing, ST=Beijing, C=CN"
           fi
 
-          cat > src-tauri/gen/android/keystore.properties <<EOF
-          storeFile=$KEYSTORE_PATH
-          storePassword=$KEY_PASS
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASS
-          EOF
-
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> $GITHUB_ENV
           echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
           echo "KEY_PASS=$KEY_PASS" >> $GITHUB_ENV
@@ -148,7 +146,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-android-{0}', github.run_number) }}
-          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Android 构建' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || format('v1.0.0-android-{0}', github.run_number)) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || 'Android 构建') }}"
           generate_release_notes: true
           files: dist-android/*.apk

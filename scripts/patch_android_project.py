@@ -2,7 +2,9 @@
 """
 Patch the generated Tauri v2 Android project (`src-tauri/gen/android`) after
 `tauri android init` to add required network, cleartext audio stream, wake-lock,
-foreground media service permissions, and release keystore signing config.
+foreground media service, and notification permissions.
+Note: APK release signing is handled cleanly via `zipalign` + `apksigner` in CI,
+so `app/build.gradle.kts` is left untouched to avoid Kotlin DSL conflicts.
 """
 
 from __future__ import annotations
@@ -16,7 +18,6 @@ ANDROID_GEN = ROOT / "src-tauri" / "gen" / "android"
 MANIFEST_PATH = ANDROID_GEN / "app" / "src" / "main" / "AndroidManifest.xml"
 RES_XML_DIR = ANDROID_GEN / "app" / "src" / "main" / "res" / "xml"
 NET_SEC_TEMPLATE = ROOT / "src-tauri" / "mobile" / "android" / "network_security_config.xml"
-APP_GRADLE_KTS = ANDROID_GEN / "app" / "build.gradle.kts"
 
 ANDROID_NS = "http://schemas.android.com/apk/res/android"
 ET.register_namespace("android", ANDROID_NS)
@@ -64,47 +65,8 @@ def patch_manifest() -> None:
     print(f"Patched {MANIFEST_PATH} and copied network_security_config.xml")
 
 
-def patch_gradle_signing() -> None:
-    if not APP_GRADLE_KTS.exists():
-        print(f"Skipping Gradle signing patch (not found: {APP_GRADLE_KTS})")
-        return
-
-    content = APP_GRADLE_KTS.read_text(encoding="utf-8")
-    if "keystore.properties" in content:
-        print("Gradle signing config already present.")
-        return
-
-    signing_snippet = """
-    signingConfigs {
-        create("release") {
-            val propsFile = rootProject.file("keystore.properties")
-            if (propsFile.exists()) {
-                val props = java.util.Properties()
-                propsFile.inputStream().use { props.load(it) }
-                storeFile = props["storeFile"]?.toString()?.let { file(it) }
-                storePassword = props["storePassword"]?.toString()
-                keyAlias = props["keyAlias"]?.toString()
-                keyPassword = props["keyPassword"]?.toString()
-            }
-        }
-    }
-"""
-
-    if "buildTypes {" in content:
-        content = content.replace("buildTypes {", signing_snippet + "\n    buildTypes {", 1)
-        content = content.replace(
-            'getByName("release") {',
-            'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")',
-            1,
-        )
-
-    APP_GRADLE_KTS.write_text(content, encoding="utf-8")
-    print(f"Patched release signing configuration in {APP_GRADLE_KTS}")
-
-
 def main() -> None:
     patch_manifest()
-    patch_gradle_signing()
 
 
 if __name__ == "__main__":
