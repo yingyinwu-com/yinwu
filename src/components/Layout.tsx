@@ -4,6 +4,7 @@ import {
   Disc3,
   Heart,
   ListMusic,
+  Monitor,
   Moon,
   PlugZap,
   Radio,
@@ -98,12 +99,16 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/60 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition-colors"
             >
               <span className="flex items-center gap-2.5">
-                {theme === 'dark' ? (
+                {theme === 'system' ? (
+                  <Monitor className="w-4 h-4 text-emerald-500" />
+                ) : theme === 'dark' ? (
                   <Moon className="w-4 h-4 text-emerald-400" />
                 ) : (
                   <Sun className="w-4 h-4 text-amber-500" />
                 )}
-                <span>{theme === 'dark' ? '深色模式' : '浅色模式'}</span>
+                <span>
+                  {theme === 'system' ? '跟随系统' : theme === 'dark' ? '深色模式' : '浅色模式'}
+                </span>
               </span>
               <span className="text-xs text-slate-400">切换</span>
             </button>
@@ -168,9 +173,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 type="button"
                 onClick={toggleTheme}
                 className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                title="切换主题"
+                title="切换主题（跟随系统 / 浅色 / 深色）"
               >
-                {theme === 'dark' ? (
+                {theme === 'system' ? (
+                  <Monitor className="w-4 h-4 text-emerald-500" />
+                ) : theme === 'dark' ? (
                   <Moon className="w-4 h-4 text-emerald-400" />
                 ) : (
                   <Sun className="w-4 h-4 text-amber-500" />

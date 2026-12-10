@@ -35,7 +35,7 @@ export function getDefaultStoreData(): AppStoreData {
   return {
     schemaVersion: 1,
     settings: {
-      theme: 'dark',
+      theme: 'system',
       quality: '320k',
       volume: 0.85,
       playMode: 'list',

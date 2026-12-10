@@ -26,7 +26,7 @@ impl HttpClientState {
         let client = Client::builder()
             .use_rustls_tls()
             .redirect(redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(8))
+            .connect_timeout(Duration::from_secs(15))
             .pool_idle_timeout(Duration::from_secs(30))
             .build()
             .expect("Failed to initialize reqwest HTTP client");
@@ -167,10 +167,15 @@ pub async fn native_http_request(
             }
         }
 
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| format!("网络请求失败: {e}"))?;
+        let resp = builder.send().await.map_err(|e| {
+            let mut detail = e.to_string();
+            if e.is_timeout() {
+                detail = "请求超时，请检查网络连接或稍后重试".to_string();
+            } else if e.is_connect() {
+                detail = format!("无法连接到目标服务器（请检查网络或代理设置）: {e}");
+            }
+            format!("网络请求失败: {detail}")
+        })?;
 
         let status = resp.status();
         if status.is_redirection() && redirects < MAX_REDIRECTS {

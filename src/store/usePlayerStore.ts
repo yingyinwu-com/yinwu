@@ -129,15 +129,26 @@ function schedulePersist(getState: () => PlayerStoreState): void {
   }, 280);
 }
 
+function resolveEffectiveTheme(theme: ThemeMode): 'dark' | 'light' {
+  if (theme === 'dark' || theme === 'light') return theme;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'dark';
+}
+
 function applyThemeToDom(theme: ThemeMode): void {
   if (typeof document === 'undefined') return;
+  const effective = resolveEffectiveTheme(theme);
   const root = document.documentElement;
-  if (theme === 'dark') {
+  if (effective === 'dark') {
     root.classList.add('dark');
   } else {
     root.classList.remove('dark');
   }
 }
+
+let themeMediaBound = false;
 
 export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   initialized: false,
@@ -211,6 +222,18 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     };
 
     applyThemeToDom(mergedSettings.theme);
+    if (!themeMediaBound && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      themeMediaBound = true;
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSystemThemeChange = () => {
+        if (get().settings.theme === 'system') {
+          applyThemeToDom('system');
+        }
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onSystemThemeChange);
+      }
+    }
     audioEngine.setVolume(mergedSettings.volume, false);
 
     set({
@@ -656,7 +679,9 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   toggleTheme: () => {
-    const next = get().settings.theme === 'dark' ? 'light' : 'dark';
+    const order: ThemeMode[] = ['system', 'light', 'dark'];
+    const current = get().settings.theme;
+    const next = order[(order.indexOf(current) + 1) % order.length];
     get().setTheme(next);
   },
 

@@ -3,6 +3,7 @@ import {
   Download,
   HardDrive,
   Info,
+  Monitor,
   Moon,
   Settings,
   ShieldCheck,
@@ -81,14 +82,26 @@ export const SettingsPage: React.FC = () => {
 
       {/* Appearance & Quality */}
       <section className="rounded-3xl border border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/60 p-5 space-y-5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="text-sm font-semibold">界面主题</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              支持深色与浅色双主题自由切换
+              默认跟随系统外观，也可手动固定为深色或浅色
             </p>
           </div>
           <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+            <button
+              type="button"
+              onClick={() => setTheme('system')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                settings.theme === 'system'
+                  ? 'bg-emerald-500 text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>跟随系统</span>
+            </button>
             <button
               type="button"
               onClick={() => setTheme('dark')}

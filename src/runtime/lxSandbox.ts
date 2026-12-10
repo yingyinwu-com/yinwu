@@ -154,7 +154,7 @@ export async function createLxSandbox(record: CustomSourceRecord): Promise<LxSan
             )
           : undefined;
 
-      const timeoutMs = typeof options.timeout === 'number' && options.timeout > 0 ? options.timeout : 10000;
+      const timeoutMs = typeof options.timeout === 'number' && options.timeout > 0 ? options.timeout : 20000;
 
       const run = async () => {
         try {

@@ -10,7 +10,7 @@ export type PlatformId =
   | 'mg';
 
 export type PlayMode = 'list' | 'single' | 'shuffle';
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'system' | 'dark' | 'light';
 export type AudioQuality = '128k' | '320k' | 'flac' | 'flac24bit';
 
 export interface Track {

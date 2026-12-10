@@ -72,7 +72,7 @@ pub struct PlayerSettings {
 impl Default for PlayerSettings {
     fn default() -> Self {
         Self {
-            theme: "dark".to_string(),
+            theme: "system".to_string(),
             quality: "320k".to_string(),
             volume: 0.85,
             play_mode: "list".to_string(),
