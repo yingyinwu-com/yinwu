@@ -10,13 +10,49 @@ import { parseLxScriptMetadata } from './lxMetadata';
 import { createLxSandbox, type LxSandboxInstance } from './lxSandbox';
 
 const QUALITY_FALLBACK_ORDER: AudioQuality[] = ['flac24bit', 'flac', '320k', '128k'];
+const SINGLE_SOURCE_REQUEST_TIMEOUT_MS = 12000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function extractPlayableUrl(res: unknown): string | null {
+  if (typeof res === 'string') {
+    const clean = res.trim();
+    if (/^https?:\/\//i.test(clean)) return clean;
+    return null;
+  }
+  if (res && typeof res === 'object' && 'url' in res) {
+    const raw = (res as { url?: unknown }).url;
+    if (typeof raw === 'string') {
+      const clean = raw.trim();
+      if (/^https?:\/\//i.test(clean)) return clean;
+    }
+  }
+  return null;
+}
 
 class LxSourceManager {
   private sandboxes = new Map<string, LxSandboxInstance>();
+  private orderedIds: string[] = [];
   private runtimeStates = new Map<string, CustomSourceRuntimeState>();
+  private healthScores = new Map<string, number>();
 
   async syncSources(records: CustomSourceRecord[]): Promise<Record<string, CustomSourceRuntimeState>> {
-    // Dispose removed or disabled sources
+    this.orderedIds = records.map((r) => r.id);
+
     const enabledIds = new Set(records.filter((r) => r.enabled).map((r) => r.id));
     for (const [id, sandbox] of this.sandboxes.entries()) {
       if (!enabledIds.has(id)) {
@@ -64,11 +100,11 @@ class LxSourceManager {
       }
     }
 
-    // Remove stale runtime states
     const validIds = new Set(records.map((r) => r.id));
     for (const id of this.runtimeStates.keys()) {
       if (!validIds.has(id)) {
         this.runtimeStates.delete(id);
+        this.healthScores.delete(id);
       }
     }
 
@@ -105,10 +141,30 @@ class LxSourceManager {
     return Array.from(set);
   }
 
+  private getOrderedCandidates(platform: PlatformId): LxSandboxInstance[] {
+    const list: Array<{ sb: LxSandboxInstance; orderIdx: number; score: number }> = [];
+    this.orderedIds.forEach((id, idx) => {
+      const sb = this.sandboxes.get(id);
+      if (sb && sb.ready && sb.sources[platform]) {
+        list.push({
+          sb,
+          orderIdx: idx,
+          score: this.healthScores.get(id) ?? 0,
+        });
+      }
+    });
+
+    // Prefer healthy sources first while preserving user order among equal health scores
+    list.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.orderIdx - b.orderIdx;
+    });
+
+    return list.map((item) => item.sb);
+  }
+
   async resolveMusicUrl(track: Track, preferredQuality: AudioQuality): Promise<string> {
-    const candidates = Array.from(this.sandboxes.values()).filter(
-      (sb) => sb.ready && sb.sources[track.platform]
-    );
+    const candidates = this.getOrderedCandidates(track.platform);
     if (candidates.length === 0) {
       throw new Error('请先在「自定义音源」中导入并启用支持该平台的音源脚本');
     }
@@ -124,57 +180,78 @@ class LxSourceManager {
       ].filter((q) => supportedQualities.includes(q));
 
       const qualityList = tryOrder.length > 0 ? tryOrder : [preferredQuality];
+      let sourceFailedAll = true;
 
       for (const quality of qualityList) {
         try {
-          const res = await sandbox.request({
-            source: track.platform,
-            action: 'musicUrl',
-            info: {
-              type: quality,
-              musicInfo: {
-                name: track.title,
-                singer: track.artist,
-                albumName: track.album,
-                songmid: track.songmid ?? track.id,
-                hash: track.songmid ?? track.id,
-                copyrightId: track.songmid ?? track.id,
-                interval: track.duration,
-                img: track.cover,
+          const res = await withTimeout(
+            sandbox.request({
+              source: track.platform,
+              action: 'musicUrl',
+              info: {
+                type: quality,
+                musicInfo: {
+                  name: track.title,
+                  singer: track.artist,
+                  albumName: track.album,
+                  songmid: track.songmid ?? track.id,
+                  hash: track.songmid ?? track.id,
+                  copyrightId: track.songmid ?? track.id,
+                  interval: track.duration,
+                  img: track.cover,
+                },
               },
-            },
-          });
+            }),
+            SINGLE_SOURCE_REQUEST_TIMEOUT_MS,
+            '音源响应超时，自动切换下一个可用音源'
+          );
 
-          if (typeof res === 'string' && /^https?:\/\//i.test(res.trim())) {
-            return res.trim();
+          const validUrl = extractPlayableUrl(res);
+          if (validUrl) {
+            this.healthScores.set(sandbox.sourceId, Math.min(3, (this.healthScores.get(sandbox.sourceId) ?? 0) + 1));
+            sourceFailedAll = false;
+            return validUrl;
           }
         } catch (err) {
           errors.push(err instanceof Error ? err.message : String(err));
+          // If network/timeout error occurs on first quality, immediately failover to next enabled source
+          const msg = errors[errors.length - 1] || '';
+          if (msg.includes('超时') || msg.includes('网络请求失败') || msg.includes('Failed')) {
+            break;
+          }
         }
+      }
+
+      if (sourceFailedAll) {
+        this.healthScores.set(sandbox.sourceId, Math.max(-3, (this.healthScores.get(sandbox.sourceId) ?? 0) - 1));
       }
     }
 
-    throw new Error(errors[0] || '未能从自定义音源解析出有效播放地址');
+    throw new Error(errors[0] || '所有已启用音源均未能解析出有效播放地址');
   }
 
   async resolveLyric(track: Track): Promise<string | null> {
-    const candidates = Array.from(this.sandboxes.values()).filter(
-      (sb) => sb.ready && sb.sources[track.platform]?.actions?.includes('lyric')
+    const candidates = this.getOrderedCandidates(track.platform).filter((sb) =>
+      sb.sources[track.platform]?.actions?.includes('lyric')
     );
     for (const sandbox of candidates) {
       try {
-        const res = (await sandbox.request({
-          source: track.platform,
-          action: 'lyric',
-          info: {
-            musicInfo: {
-              name: track.title,
-              singer: track.artist,
-              songmid: track.songmid ?? track.id,
-              hash: track.songmid ?? track.id,
+        const res = (await withTimeout(
+          sandbox.request({
+            source: track.platform,
+            action: 'lyric',
+            info: {
+              musicInfo: {
+                name: track.title,
+                singer: track.artist,
+                songmid: track.songmid ?? track.id,
+                hash: track.songmid ?? track.id,
+              },
             },
-          },
-        })) as { lyric?: string } | string | null;
+          }),
+          8000,
+          '歌词超时'
+        )) as { lyric?: string } | string | null;
 
         if (typeof res === 'string' && res.trim()) return res;
         if (res && typeof res === 'object' && typeof res.lyric === 'string' && res.lyric.trim()) {
@@ -188,23 +265,27 @@ class LxSourceManager {
   }
 
   async resolvePic(track: Track): Promise<string | null> {
-    const candidates = Array.from(this.sandboxes.values()).filter(
-      (sb) => sb.ready && sb.sources[track.platform]?.actions?.includes('pic')
+    const candidates = this.getOrderedCandidates(track.platform).filter((sb) =>
+      sb.sources[track.platform]?.actions?.includes('pic')
     );
     for (const sandbox of candidates) {
       try {
-        const res = await sandbox.request({
-          source: track.platform,
-          action: 'pic',
-          info: {
-            musicInfo: {
-              name: track.title,
-              singer: track.artist,
-              songmid: track.songmid ?? track.id,
-              hash: track.songmid ?? track.id,
+        const res = await withTimeout(
+          sandbox.request({
+            source: track.platform,
+            action: 'pic',
+            info: {
+              musicInfo: {
+                name: track.title,
+                singer: track.artist,
+                songmid: track.songmid ?? track.id,
+                hash: track.songmid ?? track.id,
+              },
             },
-          },
-        });
+          }),
+          8000,
+          '封面超时'
+        );
         if (typeof res === 'string' && /^https?:\/\//i.test(res.trim())) {
           return res.trim();
         }
@@ -263,6 +344,7 @@ class LxSourceManager {
     message: string;
     platforms: string[];
   }> {
+    const start = Date.now();
     const sandbox = await createLxSandbox(record);
     try {
       const platforms = Object.keys(sandbox.sources);
@@ -273,9 +355,10 @@ class LxSourceManager {
           platforms: [],
         };
       }
+      const elapsed = Date.now() - start;
       return {
         ok: true,
-        message: `运行正常，已声明 ${platforms.length} 个平台接口`,
+        message: `初始化正常（耗时 ${elapsed}ms），支持 ${platforms.length} 个平台接口`,
         platforms,
       };
     } finally {

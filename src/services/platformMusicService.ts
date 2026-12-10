@@ -717,3 +717,142 @@ export async function fetchPlatformPlaylistDetail(
 
   throw new Error('暂不支持直接拉取该平台的在线歌单详情');
 }
+
+export async function searchPlatformSongs(
+  platform: PlatformId,
+  query: string,
+  limit = 25
+): Promise<Track[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const qe = encodeURIComponent(q);
+
+  if (platform === 'wy') {
+    const url = `https://music.163.com/api/search/get/web?s=${qe}&type=1&offset=0&total=true&limit=${limit}`;
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      headers: { Referer: 'https://music.163.com/' },
+      timeoutMs: 10000,
+    });
+    const json = JSON.parse(resp.body) as {
+      result?: {
+        songs?: Array<{
+          id: number;
+          name: string;
+          duration?: number;
+          artists?: Array<{ name: string }>;
+          album?: { name?: string; picUrl?: string };
+        }>;
+      };
+    };
+    return (json.result?.songs ?? []).map((s) => ({
+      id: String(s.id),
+      songmid: String(s.id),
+      title: s.name,
+      artist: (s.artists ?? []).map((a) => a.name).join(' / ') || '未知歌手',
+      album: s.album?.name || '网易云搜索',
+      duration: Math.floor((s.duration ?? 0) / 1000),
+      cover: s.album?.picUrl?.replace(/^http:/, 'https:'),
+      platform: 'wy',
+    }));
+  }
+
+  if (platform === 'tx') {
+    const url = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=${limit}&w=${qe}&format=json`;
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      headers: { Referer: 'https://y.qq.com/' },
+      timeoutMs: 10000,
+    });
+    const json = JSON.parse(resp.body) as {
+      data?: {
+        song?: {
+          list?: Array<{
+            songmid: string;
+            songname: string;
+            interval?: number;
+            singer?: Array<{ name: string }>;
+            albumname?: string;
+            albummid?: string;
+          }>;
+        };
+      };
+    };
+    return (json.data?.song?.list ?? []).map((s) => ({
+      id: s.songmid,
+      songmid: s.songmid,
+      title: s.songname,
+      artist: (s.singer ?? []).map((a) => a.name).join(' / ') || '未知歌手',
+      album: s.albumname || 'QQ 音乐搜索',
+      duration: s.interval ?? 0,
+      cover: s.albummid
+        ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${s.albummid}.jpg`
+        : undefined,
+      platform: 'tx',
+    }));
+  }
+
+  if (platform === 'kw') {
+    const url = `http://search.kuwo.cn/r.s?all=${qe}&ft=music&itemset=web_2013&client=kt&pn=0&rn=${limit}&rformat=json&encoding=utf8`;
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      timeoutMs: 10000,
+    });
+    // Kuwo search returns single-quoted JS object literals
+    const parsed = new Function(`return (${resp.body})`)() as {
+      abslist?: Array<{
+        MUSICRID?: string;
+        SONGNAME?: string;
+        ARTIST?: string;
+        ALBUM?: string;
+        DURATION?: string | number;
+      }>;
+    };
+    return (parsed.abslist ?? []).map((m) => {
+      const rid = String(m.MUSICRID ?? '').replace(/^MUSIC_/i, '');
+      return {
+        id: rid,
+        songmid: rid,
+        title: m.SONGNAME || '未知曲目',
+        artist: m.ARTIST || '未知歌手',
+        album: m.ALBUM || '酷我音乐',
+        duration: Number(m.DURATION) || 0,
+        platform: 'kw',
+      };
+    });
+  }
+
+  if (platform === 'kg') {
+    const url = `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${qe}&page=1&pagesize=${limit}&showtype=1`;
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      timeoutMs: 10000,
+    });
+    const json = JSON.parse(resp.body) as {
+      data?: {
+        info?: Array<{
+          hash: string;
+          songname: string;
+          singername?: string;
+          album_name?: string;
+          duration?: number;
+        }>;
+      };
+    };
+    return (json.data?.info ?? []).map((s) => ({
+      id: s.hash,
+      songmid: s.hash,
+      title: s.songname,
+      artist: s.singername || '未知歌手',
+      album: s.album_name || '酷狗音乐',
+      duration: s.duration ?? 0,
+      platform: 'kg',
+    }));
+  }
+
+  return [];
+}

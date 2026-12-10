@@ -36,6 +36,8 @@ interface PlayerStoreState {
   initialized: boolean;
   activePage: AppPage;
   searchQuery: string;
+  submittedSearchQuery: string;
+  searchNonce: number;
   immersiveOpen: boolean;
   queueOpen: boolean;
 
@@ -64,6 +66,7 @@ interface PlayerStoreState {
   initApp: () => Promise<void>;
   setActivePage: (page: AppPage) => void;
   setSearchQuery: (q: string) => void;
+  triggerGlobalSearch: (q?: string) => void;
   setImmersiveOpen: (open: boolean) => void;
   setQueueOpen: (open: boolean) => void;
   showToast: (message: string, type?: ToastItem['type']) => void;
@@ -98,6 +101,7 @@ interface PlayerStoreState {
   importSourceScript: (rawScript: string, fallbackName?: string, originUrl?: string) => Promise<CustomSourceRecord>;
   importSourceFromUrl: (url: string) => Promise<CustomSourceRecord>;
   toggleSourceEnabled: (id: string) => Promise<void>;
+  promoteSourceToTop: (id: string) => Promise<void>;
   removeSource: (id: string) => Promise<void>;
   testCustomSource: (record: CustomSourceRecord) => Promise<{ ok: boolean; message: string; platforms: string[] }>;
 
@@ -154,6 +158,8 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   initialized: false,
   activePage: 'discover',
   searchQuery: '',
+  submittedSearchQuery: '',
+  searchNonce: 0,
   immersiveOpen: false,
   queueOpen: false,
 
@@ -283,6 +289,19 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
   setActivePage: (activePage) => set({ activePage }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
+  triggerGlobalSearch: (q) => {
+    const keyword = (q !== undefined ? q : get().searchQuery).trim();
+    if (!keyword) {
+      get().showToast('请输入要搜索的歌曲、歌手或电台关键词', 'info');
+      return;
+    }
+    set((s) => ({
+      searchQuery: keyword,
+      submittedSearchQuery: keyword,
+      searchNonce: s.searchNonce + 1,
+      activePage: 'search',
+    }));
+  },
   setImmersiveOpen: (immersiveOpen) => set({ immersiveOpen }),
   setQueueOpen: (queueOpen) => set({ queueOpen }),
 
@@ -658,6 +677,18 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
     const runtimes = await lxSourceManager.syncSources(nextSources);
     set({ sourceRuntimes: runtimes });
     schedulePersist(get);
+  },
+
+  promoteSourceToTop: async (id) => {
+    const current = get().customSources;
+    const target = current.find((s) => s.id === id);
+    if (!target) return;
+    const nextSources = [target, ...current.filter((s) => s.id !== id)];
+    set({ customSources: nextSources });
+    const runtimes = await lxSourceManager.syncSources(nextSources);
+    set({ sourceRuntimes: runtimes });
+    schedulePersist(get);
+    get().showToast(`已将「${target.name}」设为优先音源`, 'success');
   },
 
   removeSource: async (id) => {

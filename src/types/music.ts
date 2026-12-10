@@ -149,6 +149,7 @@ export type AppPage =
   | 'indie'
   | 'radio'
   | 'plaza'
+  | 'search'
   | 'sources'
   | 'library'
   | 'settings';

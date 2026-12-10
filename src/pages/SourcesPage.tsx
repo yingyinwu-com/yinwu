@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowUpToLine,
   CheckCircle2,
   FileCode2,
   Globe,
@@ -21,6 +22,7 @@ export const SourcesPage: React.FC = () => {
   const importSourceScript = usePlayerStore((s) => s.importSourceScript);
   const importSourceFromUrl = usePlayerStore((s) => s.importSourceFromUrl);
   const toggleSourceEnabled = usePlayerStore((s) => s.toggleSourceEnabled);
+  const promoteSourceToTop = usePlayerStore((s) => s.promoteSourceToTop);
   const removeSource = usePlayerStore((s) => s.removeSource);
   const testCustomSource = usePlayerStore((s) => s.testCustomSource);
   const showToast = usePlayerStore((s) => s.showToast);
@@ -206,9 +208,10 @@ export const SourcesPage: React.FC = () => {
             尚未导入自定义音源，可通过上方任意方式添加
           </div>
         ) : (
-          customSources.map((src) => {
+          customSources.map((src, idx) => {
             const rt = sourceRuntimes[src.id];
             const platformKeys = rt?.sources ? Object.keys(rt.sources) : [];
+            const displayVersion = src.version.replace(/^v+/i, '');
 
             return (
               <div
@@ -218,9 +221,12 @@ export const SourcesPage: React.FC = () => {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
+                      <span className="rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[11px] font-semibold">
+                        #{idx + 1}
+                      </span>
                       <h4 className="text-base font-bold">{src.name}</h4>
                       <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs text-slate-500">
-                        v{src.version}
+                        v{displayVersion}
                       </span>
                       {src.enabled ? (
                         rt?.ready ? (
@@ -247,6 +253,18 @@ export const SourcesPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {idx > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void promoteSourceToTop(src.id)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                        title="设为主用优先音源"
+                      >
+                        <ArrowUpToLine className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>优先</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => void handleTest(src)}

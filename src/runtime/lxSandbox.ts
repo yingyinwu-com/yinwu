@@ -84,6 +84,8 @@ export async function createLxSandbox(record: CustomSourceRecord): Promise<LxSan
     }
   );
 
+  const utils = createLxUtils();
+
   const lxApi = {
     version: '2.0.0',
     env: 'desktop',
@@ -96,7 +98,7 @@ export async function createLxSandbox(record: CustomSourceRecord): Promise<LxSan
       homepage: record.homepage,
       rawScript: record.rawScript,
     },
-    utils: createLxUtils(),
+    utils,
     on(eventName: string, handler: (payload: unknown) => unknown) {
       if (typeof handler !== 'function') return;
       const list = listeners.get(eventName) ?? [];
@@ -210,9 +212,32 @@ export async function createLxSandbox(record: CustomSourceRecord): Promise<LxSan
     },
   };
 
+  const BufferShim = {
+    from: utils.buffer.from,
+    alloc: (size: number, fill = 0) => {
+      const len = Math.max(0, Math.floor(size));
+      const arr = new Uint8Array(len);
+      if (fill) arr.fill(fill);
+      return utils.buffer.from(arr);
+    },
+    isBuffer: (obj: unknown) => obj instanceof Uint8Array,
+    byteLength: (str: string) => new TextEncoder().encode(str).length,
+    concat: (list: Uint8Array[]) => {
+      const total = list.reduce((sum, item) => sum + item.length, 0);
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const item of list) {
+        out.set(item, offset);
+        offset += item.length;
+      }
+      return utils.buffer.from(out);
+    },
+  };
+
   // Build isolated global scope without leaking host globals like Tauri internals or localStorage
   const sandboxGlobal: Record<string, unknown> = {
     lx: lxApi,
+    Buffer: BufferShim,
     console,
     Math,
     Date,

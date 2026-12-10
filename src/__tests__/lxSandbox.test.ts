@@ -21,6 +21,9 @@ describe('LX v2.x 音源元数据与工具集', () => {
     const meta = parseLxScriptMetadata(raw, 'fallback.js');
     expect(meta.name).toBe('测试臻品音源');
     expect(meta.version).toBe('2.4.1');
+
+    const vPrefixed = parseLxScriptMetadata('/*\n * @name 六音音源\n * @version v1.2.1\n */');
+    expect(vPrefixed.version).toBe('1.2.1');
     expect(meta.description).toBe('兼容 v2.x 协议的高音质脚本');
     expect(meta.author).toBe('YinWu Lab');
     expect(meta.homepage).toBe('https://example.com/source');

@@ -37,7 +37,7 @@ export function parseLxScriptMetadata(rawScript: string, fallbackName?: string):
         meta.name = val;
         break;
       case 'version':
-        meta.version = val;
+        meta.version = val.replace(/^v+/i, '').trim() || val;
         break;
       case 'description':
       case 'desc':

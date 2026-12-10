@@ -5,6 +5,7 @@ import { IndiePage } from './pages/IndiePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlazaPage } from './pages/PlazaPage';
 import { RadioPage } from './pages/RadioPage';
+import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { usePlayerStore } from './store/usePlayerStore';
@@ -27,6 +28,8 @@ export const App: React.FC = () => {
         return <RadioPage />;
       case 'plaza':
         return <PlazaPage />;
+      case 'search':
+        return <SearchPage />;
       case 'sources':
         return <SourcesPage />;
       case 'library':
