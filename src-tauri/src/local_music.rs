@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
-use lofty::config::ParseOptions;
 use lofty::file::AudioFile;
 use lofty::prelude::*;
 use lofty::probe::Probe;
@@ -83,10 +82,7 @@ fn read_embedded_metadata(path: &Path) -> EmbeddedMetadata {
     let Ok(probe) = Probe::open(path) else {
         return meta;
     };
-    let Ok(tagged_file) = probe
-        .options(ParseOptions::new().read_picture(true))
-        .read()
-    else {
+    let Ok(tagged_file) = probe.read() else {
         return meta;
     };
 
