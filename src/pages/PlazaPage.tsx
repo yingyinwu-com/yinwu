@@ -20,7 +20,7 @@ import {
 import { usePlayerStore } from '../store/usePlayerStore';
 import type { PlatformId, PlaylistDetail, PlaylistSummary } from '../types/music';
 
-const PLAZA_PLATFORMS: PlatformId[] = ['wy', 'tx', 'kw'];
+const PLAZA_PLATFORMS: PlatformId[] = ['wy', 'tx', 'kw', 'kg'];
 
 export const PlazaPage: React.FC = () => {
   const sourceRuntimes = usePlayerStore((s) => s.sourceRuntimes);

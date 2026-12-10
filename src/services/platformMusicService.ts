@@ -124,59 +124,42 @@ export async function fetchPlatformPlazaPlaylists(
 
   if (platform === 'tx') {
     const url =
-      'https://u.y.qq.com/cgi-bin/musicu.fcg?data=' +
-      encodeURIComponent(
-        JSON.stringify({
-          comm: { ct: 24 },
-          playlist: {
-            module: 'playlist.HotPlaylistServer',
-            method: 'get_hot_recommend',
-            param: { async: 1, cmd: 2 },
-          },
-        })
-      );
+      'https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg?picmid=1&rnd=0.5&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&categoryId=10000000&sortId=5&sin=0&ein=' +
+      String(Math.max(0, limit - 1));
     const resp = await nativeHttpRequest({
       url,
       method: 'GET',
       headers: { Referer: 'https://y.qq.com/' },
-      timeoutMs: 10000,
+      timeoutMs: 12000,
     });
     const json = JSON.parse(resp.body) as {
-      playlist?: {
-        data?: {
-          v_playlist?: Array<{
-            tid: number;
-            title: string;
-            cover_url_medium?: string;
-            access_num?: number;
-            song_ids?: number[];
-            creator_info?: { nick?: string };
-          }>;
-        };
+      data?: {
+        list?: Array<{
+          dissid: string;
+          dissname: string;
+          imgurl?: string;
+          listennum?: number;
+          creator?: { name?: string };
+        }>;
       };
     };
-    return (json.playlist?.data?.v_playlist ?? []).slice(0, limit).map((p) => ({
-      id: String(p.tid),
-      name: p.title,
-      cover: p.cover_url_medium?.replace(/^http:/, 'https:'),
-      author: p.creator_info?.nick || 'QQ 音乐精选',
-      playCount: p.access_num,
-      trackCount: p.song_ids?.length,
+    return (json.data?.list ?? []).slice(0, limit).map((p) => ({
+      id: String(p.dissid),
+      name: p.dissname,
+      cover: p.imgurl?.replace(/^http:/, 'https:'),
+      author: p.creator?.name || 'QQ 音乐精选',
+      playCount: p.listennum,
       platform: 'tx',
     }));
   }
 
   if (platform === 'kw') {
-    const url = `https://www.kuwo.cn/api/www/classify/playlist/getRcmPlayList?pn=1&rn=${limit}&order=hot`;
+    const url = `http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576&pn=1&rn=${limit}&order=hot`;
     const resp = await nativeHttpRequest({
       url,
       method: 'GET',
-      headers: {
-        Referer: 'https://www.kuwo.cn/',
-        Cookie: 'kw_token=YINWU2026',
-        csrf: 'YINWU2026',
-      },
-      timeoutMs: 10000,
+      headers: { Referer: 'https://www.kuwo.cn/' },
+      timeoutMs: 12000,
     });
     const json = JSON.parse(resp.body) as {
       data?: {
@@ -198,6 +181,40 @@ export async function fetchPlatformPlazaPlaylists(
       playCount: p.listencnt,
       trackCount: p.total,
       platform: 'kw',
+    }));
+  }
+
+  if (platform === 'kg') {
+    const url = 'http://m.kugou.com/plist/index&json=true&page=1';
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      timeoutMs: 12000,
+    });
+    const json = JSON.parse(resp.body) as {
+      plist?: {
+        list?: {
+          info?: Array<{
+            specialid: number;
+            specialname: string;
+            imgurl?: string;
+            intro?: string;
+            playcount?: number;
+            songcount?: number;
+            username?: string;
+          }>;
+        };
+      };
+    };
+    return (json.plist?.list?.info ?? []).slice(0, limit).map((p) => ({
+      id: String(p.specialid),
+      name: p.specialname,
+      cover: p.imgurl?.replace('{size}', '400').replace(/^http:/, 'https:'),
+      description: p.intro || '',
+      author: p.username || '酷狗精选',
+      playCount: p.playcount,
+      trackCount: p.songcount,
+      platform: 'kg',
     }));
   }
 
@@ -293,7 +310,38 @@ export async function fetchPlatformTopLists(platform: PlatformId): Promise<Playl
       { id: '17', name: '酷我新歌榜', author: '每日更新', platform: 'kw', cover: createArtworkDataUri('新歌榜', '酷我榜单', 165) },
       { id: '16', name: '酷我热歌榜', author: '每周更新', platform: 'kw', cover: createArtworkDataUri('热歌榜', '酷我榜单', 290) },
       { id: '158', name: '抖音热歌榜', author: '热门精选', platform: 'kw', cover: createArtworkDataUri('热歌风向', '酷我榜单', 220) },
+      { id: '145', name: '会员畅听榜', author: '官方精选', platform: 'kw', cover: createArtworkDataUri('畅听榜', '酷我榜单', 45) },
+      { id: '26', name: '经典怀旧榜', author: '经典回响', platform: 'kw', cover: createArtworkDataUri('怀旧榜', '酷我榜单', 310) },
     ];
+  }
+
+  if (platform === 'kg') {
+    const url = 'http://m.kugou.com/rank/list&json=true';
+    const resp = await nativeHttpRequest({
+      url,
+      method: 'GET',
+      timeoutMs: 12000,
+    });
+    const json = JSON.parse(resp.body) as {
+      rank?: {
+        list?: Array<{
+          rankid: number;
+          rankname: string;
+          imgurl?: string;
+          banner7url?: string;
+          intro?: string;
+          update_frequency?: string;
+        }>;
+      };
+    };
+    return (json.rank?.list ?? []).slice(0, 24).map((b) => ({
+      id: `rank:${b.rankid}`,
+      name: b.rankname,
+      cover: (b.imgurl || b.banner7url)?.replace('{size}', '400').replace(/^http:/, 'https:'),
+      description: b.intro || '酷狗官方排行榜',
+      author: b.update_frequency || '官方榜单',
+      platform: 'kg',
+    }));
   }
 
   return [];
@@ -417,9 +465,27 @@ export async function fetchPlatformPlaylistDetail(
       };
     }
 
-    const url = `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(
-      playlistId
-    )}&format=json`;
+    const disstid = Number(playlistId);
+    const url =
+      'https://u.y.qq.com/cgi-bin/musicu.fcg?data=' +
+      encodeURIComponent(
+        JSON.stringify({
+          comm: { ct: 24 },
+          req: {
+            module: 'music.srfDissInfo.aiDissInfo',
+            method: 'uniform_get_Dissinfo',
+            param: {
+              disstid: Number.isFinite(disstid) ? disstid : playlistId,
+              userinfo: 1,
+              tag: 1,
+              orderlist: 1,
+              song_begin: 0,
+              song_num: 100,
+              onlysonglist: 0,
+            },
+          },
+        })
+      );
     const resp = await nativeHttpRequest({
       url,
       method: 'GET',
@@ -427,44 +493,48 @@ export async function fetchPlatformPlaylistDetail(
       timeoutMs: 12000,
     });
     const json = JSON.parse(resp.body) as {
-      cdlist?: Array<{
-        disstid: string;
-        dissname: string;
-        logo?: string;
-        desc?: string;
-        nickname?: string;
-        songlist?: Array<{
-          songmid: string;
-          songname: string;
-          interval?: number;
-          singer?: Array<{ name: string }>;
-          albumname?: string;
-          albummid?: string;
-        }>;
-      }>;
+      req?: {
+        data?: {
+          dirinfo?: {
+            id?: number;
+            title?: string;
+            picurl?: string;
+            desc?: string;
+            creator?: { nick?: string };
+          };
+          songlist?: Array<{
+            mid: string;
+            name: string;
+            interval?: number;
+            singer?: Array<{ name: string }>;
+            album?: { name?: string; mid?: string };
+          }>;
+        };
+      };
     };
-    const cd = json.cdlist?.[0];
-    if (!cd) {
+    const dir = json.req?.data?.dirinfo;
+    const list = json.req?.data?.songlist ?? [];
+    if (!dir && list.length === 0) {
       throw new Error('未能读取该 QQ 音乐歌单内容');
     }
-    const tracks: Track[] = (cd.songlist ?? []).map((s) => ({
-      id: s.songmid,
-      songmid: s.songmid,
-      title: s.songname,
+    const tracks: Track[] = list.map((s) => ({
+      id: s.mid,
+      songmid: s.mid,
+      title: s.name,
       artist: (s.singer ?? []).map((a) => a.name).join(' / ') || '未知歌手',
-      album: s.albumname || cd.dissname,
+      album: s.album?.name || dir?.title || 'QQ 音乐歌单',
       duration: s.interval ?? 0,
-      cover: s.albummid
-        ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${s.albummid}.jpg`
+      cover: s.album?.mid
+        ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${s.album.mid}.jpg`
         : undefined,
       platform: 'tx',
     }));
     return {
-      id: String(cd.disstid || playlistId),
-      name: cd.dissname,
-      cover: cd.logo?.replace(/^http:/, 'https:'),
-      description: cd.desc || '',
-      author: cd.nickname || 'QQ 音乐歌单',
+      id: String(dir?.id || playlistId),
+      name: dir?.title || 'QQ 音乐歌单',
+      cover: dir?.picurl?.replace(/^http:/, 'https:'),
+      description: dir?.desc || '',
+      author: dir?.creator?.nick || 'QQ 音乐歌单',
       trackCount: tracks.length,
       platform: 'tx',
       tracks,
@@ -473,57 +543,174 @@ export async function fetchPlatformPlaylistDetail(
 
   if (platform === 'kw') {
     const isBoard = playlistId.length <= 4;
-    const url = isBoard
-      ? `https://www.kuwo.cn/api/www/bang/bang/musicList?bangId=${encodeURIComponent(playlistId)}&pn=1&rn=100`
-      : `https://www.kuwo.cn/api/www/playlist/playListInfo?pid=${encodeURIComponent(playlistId)}&pn=1&rn=100`;
-    const resp = await nativeHttpRequest({
-      url,
-      method: 'GET',
-      headers: {
-        Referer: 'https://www.kuwo.cn/',
-        Cookie: 'kw_token=YINWU2026',
-        csrf: 'YINWU2026',
-      },
-      timeoutMs: 12000,
-    });
-    const json = JSON.parse(resp.body) as {
-      data?: {
+    if (isBoard) {
+      const url = `http://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=100&type=bang&data=content&id=${encodeURIComponent(
+        playlistId
+      )}&show_copyright_off=0&pcmp4=1&isbang=1`;
+      const resp = await nativeHttpRequest({ url, method: 'GET', timeoutMs: 12000 });
+      const json = JSON.parse(resp.body) as {
         name?: string;
-        img?: string;
+        pic?: string;
         info?: string;
-        uname?: string;
-        musicList?: Array<{
-          rid: number;
+        musiclist?: Array<{
+          id: string | number;
           name: string;
           artist: string;
           album?: string;
-          duration?: number;
-          pic?: string;
+          duration?: string | number;
         }>;
       };
-    };
-    const pl = json.data;
-    if (!pl) {
-      throw new Error('未能读取酷我音乐歌单详情');
+      const tracks: Track[] = (json.musiclist ?? []).map((m) => ({
+        id: String(m.id),
+        songmid: String(m.id),
+        title: m.name,
+        artist: m.artist || '未知歌手',
+        album: m.album || json.name || '酷我榜单',
+        duration: Number(m.duration) || 0,
+        platform: 'kw',
+      }));
+      return {
+        id: playlistId,
+        name: json.name || '酷我官方榜',
+        cover: json.pic?.replace(/^http:/, 'https:'),
+        description: json.info || '',
+        author: '酷我音乐',
+        trackCount: tracks.length,
+        platform: 'kw',
+        tracks,
+      };
     }
-    const tracks: Track[] = (pl.musicList ?? []).map((m) => ({
-      id: String(m.rid),
-      songmid: String(m.rid),
+
+    const url = `http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=${encodeURIComponent(
+      playlistId
+    )}&pn=0&rn=100&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1`;
+    const resp = await nativeHttpRequest({ url, method: 'GET', timeoutMs: 12000 });
+    const json = JSON.parse(resp.body) as {
+      title?: string;
+      pic?: string;
+      info?: string;
+      uname?: string;
+      musiclist?: Array<{
+        id: string | number;
+        name: string;
+        artist: string;
+        album?: string;
+        duration?: string | number;
+      }>;
+    };
+    const tracks: Track[] = (json.musiclist ?? []).map((m) => ({
+      id: String(m.id),
+      songmid: String(m.id),
       title: m.name,
       artist: m.artist || '未知歌手',
-      album: m.album || pl.name || '酷我音乐',
-      duration: m.duration ?? 0,
-      cover: m.pic?.replace(/^http:/, 'https:'),
+      album: m.album || json.title || '酷我歌单',
+      duration: Number(m.duration) || 0,
       platform: 'kw',
     }));
     return {
       id: playlistId,
-      name: pl.name || '酷我歌单',
-      cover: pl.img?.replace(/^http:/, 'https:'),
-      description: pl.info || '',
-      author: pl.uname || '酷我音乐',
+      name: json.title || '酷我歌单',
+      cover: json.pic?.replace(/^http:/, 'https:'),
+      description: json.info || '',
+      author: json.uname || '酷我音乐',
       trackCount: tracks.length,
       platform: 'kw',
+      tracks,
+    };
+  }
+
+  if (platform === 'kg') {
+    if (playlistId.startsWith('rank:')) {
+      const rankId = playlistId.slice('rank:'.length);
+      const url = `http://m.kugou.com/rank/info/?rankid=${encodeURIComponent(rankId)}&page=1&json=true`;
+      const resp = await nativeHttpRequest({ url, method: 'GET', timeoutMs: 12000 });
+      const json = JSON.parse(resp.body) as {
+        info?: { rankname?: string; imgurl?: string; intro?: string };
+        songs?: {
+          list?: Array<{
+            hash: string;
+            filename: string;
+            duration?: number;
+            remark?: string;
+          }>;
+        };
+      };
+      const tracks: Track[] = (json.songs?.list ?? []).map((s) => {
+        const parts = (s.filename || '').split(' - ');
+        const artist = parts.length > 1 ? parts[0].trim() : '未知歌手';
+        const title = parts.length > 1 ? parts.slice(1).join(' - ').trim() : s.filename;
+        return {
+          id: s.hash,
+          songmid: s.hash,
+          title,
+          artist,
+          album: s.remark || json.info?.rankname || '酷狗榜单',
+          duration: s.duration ?? 0,
+          platform: 'kg',
+        };
+      });
+      return {
+        id: playlistId,
+        name: json.info?.rankname || '酷狗排行榜',
+        cover: json.info?.imgurl?.replace('{size}', '400').replace(/^http:/, 'https:'),
+        description: json.info?.intro || '',
+        author: '酷狗音乐',
+        trackCount: tracks.length,
+        platform: 'kg',
+        tracks,
+      };
+    }
+
+    const [infoResp, songsResp] = await Promise.all([
+      nativeHttpRequest({
+        url: `http://mobilecdn.kugou.com/api/v3/special/info?specialid=${encodeURIComponent(playlistId)}`,
+        method: 'GET',
+        timeoutMs: 12000,
+      }),
+      nativeHttpRequest({
+        url: `http://mobilecdn.kugou.com/api/v3/special/song?specialid=${encodeURIComponent(playlistId)}&page=1&pagesize=100&plat=0&version=9108`,
+        method: 'GET',
+        timeoutMs: 12000,
+      }),
+    ]);
+
+    const infoJson = JSON.parse(infoResp.body) as {
+      data?: { specialname?: string; imgurl?: string; intro?: string; nickname?: string };
+    };
+    const songsJson = JSON.parse(songsResp.body) as {
+      data?: {
+        info?: Array<{
+          hash: string;
+          filename: string;
+          duration?: number;
+          remark?: string;
+        }>;
+      };
+    };
+
+    const tracks: Track[] = (songsJson.data?.info ?? []).map((s) => {
+      const parts = (s.filename || '').split(' - ');
+      const artist = parts.length > 1 ? parts[0].trim() : '未知歌手';
+      const title = parts.length > 1 ? parts.slice(1).join(' - ').trim() : s.filename;
+      return {
+        id: s.hash,
+        songmid: s.hash,
+        title,
+        artist,
+        album: s.remark || infoJson.data?.specialname || '酷狗歌单',
+        duration: s.duration ?? 0,
+        platform: 'kg',
+      };
+    });
+
+    return {
+      id: playlistId,
+      name: infoJson.data?.specialname || '酷狗歌单',
+      cover: infoJson.data?.imgurl?.replace('{size}', '400').replace(/^http:/, 'https:'),
+      description: infoJson.data?.intro || '',
+      author: infoJson.data?.nickname || '酷狗音乐',
+      trackCount: tracks.length,
+      platform: 'kg',
       tracks,
     };
   }
