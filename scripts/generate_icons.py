@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-Pure Python brand icon generator for YinWu (音屋).
-Generates SVG, multi-size PNGs, ICO (Windows), ICNS (macOS), and Windows Store PNGs
-without requiring Pillow or external image libraries.
+Pure Python brand icon generator for YinWu (音屋) using the official
+YingYinWu /music vinyl + 5-bar soundwave logo.
+Generates SVG, multi-size PNGs, ICO (Windows), ICNS (macOS), and Windows Store PNGs.
 """
 
 from __future__ import annotations
 
 import math
-import os
 import struct
 import zlib
 from pathlib import Path
@@ -17,41 +16,22 @@ ROOT = Path(__file__).resolve().parent.parent
 TAURI_ICONS = ROOT / "src-tauri" / "icons"
 PUBLIC_DIR = ROOT / "public"
 
-SVG_CONTENT = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+SVG_CONTENT = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+    <linearGradient id="yinwuGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="52%" stop-color="#132a3e"/>
-      <stop offset="100%" stop-color="#065f46"/>
+      <stop offset="55%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#db2777"/>
     </linearGradient>
-    <linearGradient id="accent" x1="256" y1="260" x2="768" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6ee7b7"/>
-      <stop offset="55%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
-    </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="24" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
   </defs>
-  <rect x="48" y="48" width="928" height="928" rx="220" fill="url(#bg)"/>
-  <rect x="64" y="64" width="896" height="896" rx="204" stroke="#ffffff" stroke-opacity="0.1" stroke-width="6"/>
-  <g filter="url(#glow)">
-    <!-- Minimalist eaves / roof arch representing YinWu (音屋) -->
-    <path d="M228 456 C330 330, 440 272, 512 246 C584 272, 694 330, 796 456"
-          stroke="url(#accent)" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M294 458 L512 316 L730 458"
-          stroke="#ecfdf5" stroke-opacity="0.28" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
-    <!-- Three equalizer / soundwave pillars -->
-    <rect x="372" y="514" width="64" height="198" rx="32" fill="url(#accent)"/>
-    <rect x="480" y="438" width="64" height="298" rx="32" fill="#ecfdf5"/>
-    <rect x="588" y="492" width="64" height="220" rx="32" fill="url(#accent)"/>
-    <!-- Subtle base chord -->
-    <path d="M332 764 H692" stroke="#6ee7b7" stroke-opacity="0.55" stroke-width="20" stroke-linecap="round"/>
-  </g>
+  <rect width="512" height="512" rx="112" fill="url(#yinwuGrad)"/>
+  <circle cx="256" cy="256" r="184" fill="#0b0f19" fill-opacity="0.86" stroke="#ffffff" stroke-opacity="0.25" stroke-width="6"/>
+  <circle cx="256" cy="256" r="140" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+  <rect x="148" y="216" width="28" height="80" rx="14" fill="#f8fafc"/>
+  <rect x="195" y="175" width="28" height="162" rx="14" fill="#f8fafc"/>
+  <rect x="242" y="138" width="28" height="236" rx="14" fill="#60a5fa"/>
+  <rect x="289" y="186" width="28" height="140" rx="14" fill="#f8fafc"/>
+  <rect x="336" y="208" width="28" height="96" rx="14" fill="#f8fafc"/>
 </svg>
 """
 
@@ -61,7 +41,7 @@ def encode_png(width: int, height: int, rgba: bytes) -> bytes:
     raw = bytearray()
     stride = width * 4
     for y in range(height):
-        raw.append(0)  # Filter type 0 (None)
+        raw.append(0)
         start = y * stride
         raw.extend(rgba[start : start + stride])
 
@@ -83,20 +63,12 @@ def smoothstep(edge0: float, edge1: float, x: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def sd_rounded_box(px: float, py: float, bx: float, by: float, r: float) -> float:
-    qx = abs(px) - bx + r
-    qy = abs(py) - by + r
+def sd_rounded_box(px: float, py: float, cx: float, cy: float, half_w: float, half_h: float, r: float) -> float:
+    qx = abs(px - cx) - half_w + r
+    qy = abs(py - cy) - half_h + r
     dx = max(qx, 0.0)
     dy = max(qy, 0.0)
     return math.hypot(dx, dy) + min(max(qx, qy), 0.0) - r
-
-
-def sd_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-    pax, pay = px - ax, py - ay
-    bax, bay = bx - ax, by - ay
-    denom = bax * bax + bay * bay
-    h = clamp01((pax * bax + pay * bay) / denom) if denom > 1e-9 else 0.0
-    return math.hypot(pax - bax * h, pay - bay * h)
 
 
 def mix_color(c1: tuple[float, float, float], c2: tuple[float, float, float], t: float) -> tuple[float, float, float]:
@@ -109,85 +81,81 @@ def mix_color(c1: tuple[float, float, float], c2: tuple[float, float, float], t:
 
 
 def render_icon(size: int) -> bytes:
-    """Render an anti-aliased YinWu icon at the given square pixel size."""
+    """Render an anti-aliased YinWu /music icon at the given square pixel size."""
     buf = bytearray(size * size * 4)
-    aa = 1.6 / size
+    # Anti-aliasing width in 512x512 SVG coordinate units
+    aa = 512.0 / size * 0.85
 
-    c_top_left = (15.0, 23.0, 42.0)     # #0f172a
-    c_mid = (19.0, 42.0, 62.0)          # #132a3e
-    c_bot_right = (6.0, 95.0, 70.0)     # #065f46
+    c_bg0 = (15.0, 23.0, 42.0)      # #0f172a
+    c_bg1 = (79.0, 70.0, 229.0)     # #4f46e5
+    c_bg2 = (219.0, 39.0, 119.0)    # #db2777
+    c_disc = (11.0, 15.0, 25.0)     # #0b0f19
+    c_white = (255.0, 255.0, 255.0)
+    c_bar_white = (248.0, 250.0, 252.0)  # #f8fafc
+    c_bar_blue = (96.0, 165.0, 250.0)    # #60a5fa
 
-    c_mint = (110.0, 231.0, 183.0)      # #6ee7b7
-    c_emerald = (16.0, 185.0, 129.0)    # #10b981
-    c_cyan = (34.0, 211.0, 238.0)       # #22d3ee
-    c_white = (236.0, 253.0, 245.0)     # #ecfdf5
+    # 5 equalizer bars in 512x512 SVG coordinates: (x, y, w, h, r, color)
+    bars = [
+        (148.0, 216.0, 28.0, 80.0, 14.0, c_bar_white),
+        (195.0, 175.0, 28.0, 162.0, 14.0, c_bar_white),
+        (242.0, 138.0, 28.0, 236.0, 14.0, c_bar_blue),
+        (289.0, 186.0, 28.0, 140.0, 14.0, c_bar_white),
+        (336.0, 208.0, 28.0, 96.0, 14.0, c_bar_white),
+    ]
 
-    for y in range(size):
-        ny = (y + 0.5) / size * 2.0 - 1.0  # -1..1
-        for x in range(size):
-            nx = (x + 0.5) / size * 2.0 - 1.0  # -1..1
+    for py in range(size):
+        sy = (py + 0.5) / size * 512.0
+        for px in range(size):
+            sx = (px + 0.5) / size * 512.0
 
-            # Rounded background card
-            d_card = sd_rounded_box(nx, ny, 0.90, 0.90, 0.42)
-            alpha_card = 1.0 - smoothstep(-aa, aa, d_card)
-            if alpha_card <= 0.001:
-                idx = (y * size + x) * 4
+            # Outer rounded card: 512x512, rx=112
+            d_card = sd_rounded_box(sx, sy, 256.0, 256.0, 256.0, 256.0, 112.0)
+            a_card = 1.0 - smoothstep(-aa, aa, d_card)
+            if a_card <= 0.001:
+                idx = (py * size + px) * 4
                 buf[idx : idx + 4] = b"\x00\x00\x00\x00"
                 continue
 
-            diag = clamp01((nx + ny + 2.0) / 4.0)
-            if diag < 0.55:
-                bg = mix_color(c_top_left, c_mid, diag / 0.55)
+            # Diagonal linear gradient (0% -> 55% -> 100%)
+            t_grad = clamp01((sx + sy) / 1024.0)
+            if t_grad < 0.55:
+                col = mix_color(c_bg0, c_bg1, t_grad / 0.55)
             else:
-                bg = mix_color(c_mid, c_bot_right, (diag - 0.55) / 0.45)
+                col = mix_color(c_bg1, c_bg2, (t_grad - 0.55) / 0.45)
 
-            # Subtle inner radial glow behind center icon
-            dist_center = math.hypot(nx, ny + 0.04)
-            glow = math.exp(-dist_center * dist_center * 3.8) * 0.28
-            bg = mix_color(bg, c_emerald, glow)
+            dist_c = math.hypot(sx - 256.0, sy - 256.0)
 
-            # Subtle inner border ring
-            d_ring = abs(sd_rounded_box(nx, ny, 0.87, 0.87, 0.39)) - 0.012
-            ring_alpha = (1.0 - smoothstep(-aa, aa, d_ring)) * 0.14
-            bg = mix_color(bg, (255.0, 255.0, 255.0), ring_alpha)
+            # Outer vinyl disc fill: r=184, fill-opacity=0.86
+            a_disc = (1.0 - smoothstep(-aa, aa, dist_c - 184.0)) * 0.86
+            col = mix_color(col, c_disc, a_disc)
 
-            # Accent gradient across foreground
-            fg_t = clamp01((nx + 0.65) / 1.3)
-            if fg_t < 0.5:
-                fg_grad = mix_color(c_mint, c_emerald, fg_t / 0.5)
-            else:
-                fg_grad = mix_color(c_emerald, c_cyan, (fg_t - 0.5) / 0.5)
+            # Outer vinyl disc stroke: r=184, stroke-width=6, stroke-opacity=0.25
+            d_outer_ring = abs(dist_c - 184.0) - 3.0
+            a_outer_ring = (1.0 - smoothstep(-aa, aa, d_outer_ring)) * 0.25
+            col = mix_color(col, c_white, a_outer_ring)
 
-            # Roof eaves (left + right curved/angled strokes)
-            d_left_eave = sd_segment(nx, ny, -0.54, -0.10, 0.0, -0.49)
-            d_right_eave = sd_segment(nx, ny, 0.0, -0.49, 0.54, -0.10)
-            d_eave = min(d_left_eave, d_right_eave) - 0.056
-            a_eave = 1.0 - smoothstep(-aa, aa, d_eave)
+            # Inner vinyl groove stroke: r=140, stroke-width=3, stroke-opacity=0.14
+            d_inner_ring = abs(dist_c - 140.0) - 1.5
+            a_inner_ring = (1.0 - smoothstep(-aa, aa, d_inner_ring)) * 0.14
+            col = mix_color(col, c_white, a_inner_ring)
 
-            # Three equalizer bars
-            d_bar1 = sd_rounded_box(nx + 0.21, ny - 0.19, 0.062, 0.19, 0.062)
-            d_bar2 = sd_rounded_box(nx, ny - 0.14, 0.066, 0.27, 0.066)
-            d_bar3 = sd_rounded_box(nx - 0.21, ny - 0.17, 0.062, 0.21, 0.062)
+            # Five soundwave bars
+            for bx, by, bw, bh, br, bcol in bars:
+                d_bar = sd_rounded_box(
+                    sx, sy,
+                    bx + bw * 0.5, by + bh * 0.5,
+                    bw * 0.5, bh * 0.5,
+                    br,
+                )
+                a_bar = 1.0 - smoothstep(-aa, aa, d_bar)
+                if a_bar > 0.0:
+                    col = mix_color(col, bcol, a_bar)
 
-            a_b1 = 1.0 - smoothstep(-aa, aa, d_bar1)
-            a_b2 = 1.0 - smoothstep(-aa, aa, d_bar2)
-            a_b3 = 1.0 - smoothstep(-aa, aa, d_bar3)
-
-            # Base chord
-            d_base = sd_segment(nx, ny, -0.32, 0.50, 0.32, 0.50) - 0.020
-            a_base = (1.0 - smoothstep(-aa, aa, d_base)) * 0.65
-
-            col = bg
-            col = mix_color(col, fg_grad, a_eave)
-            col = mix_color(col, fg_grad, max(a_b1, a_b3))
-            col = mix_color(col, c_white, a_b2)
-            col = mix_color(col, c_mint, a_base)
-
-            idx = (y * size + x) * 4
+            idx = (py * size + px) * 4
             buf[idx] = int(clamp01(col[0] / 255.0) * 255)
             buf[idx + 1] = int(clamp01(col[1] / 255.0) * 255)
             buf[idx + 2] = int(clamp01(col[2] / 255.0) * 255)
-            buf[idx + 3] = int(clamp01(alpha_card) * 255)
+            buf[idx + 3] = int(clamp01(a_card) * 255)
 
     return encode_png(size, size, bytes(buf))
 
@@ -210,7 +178,6 @@ def build_ico(png_map: dict[int, bytes], sizes: list[int]) -> bytes:
 
 def build_icns(png_map: dict[int, bytes]) -> bytes:
     """Build macOS ICNS file using standard PNG-backed icon blocks."""
-    # ic07 = 128x128, ic08 = 256x256, ic09 = 512x512, ic10 = 1024x1024
     blocks = [
         (b"ic07", png_map[128]),
         (b"ic08", png_map[256]),
@@ -238,17 +205,15 @@ def main() -> None:
     ]
     pngs: dict[int, bytes] = {}
     for sz in needed_sizes:
-        print(f"Rendering {sz}x{sz} icon...")
+        print(f"Rendering {sz}x{sz} official /music icon...")
         pngs[sz] = render_icon(sz)
 
-    # Standard Tauri icon files
     (TAURI_ICONS / "32x32.png").write_bytes(pngs[32])
     (TAURI_ICONS / "128x128.png").write_bytes(pngs[128])
     (TAURI_ICONS / "128x128@2x.png").write_bytes(pngs[256])
     (TAURI_ICONS / "icon.png").write_bytes(pngs[1024])
     (PUBLIC_DIR / "favicon.png").write_bytes(pngs[64])
 
-    # Windows Store logos
     store_files = {
         "Square30x30Logo.png": 30,
         "Square44x44Logo.png": 44,
@@ -264,11 +229,10 @@ def main() -> None:
     for fname, sz in store_files.items():
         (TAURI_ICONS / fname).write_bytes(pngs[sz])
 
-    # Windows ICO & macOS ICNS
     (TAURI_ICONS / "icon.ico").write_bytes(build_ico(pngs, [16, 24, 32, 48, 64, 128, 256]))
     (TAURI_ICONS / "icon.icns").write_bytes(build_icns(pngs))
 
-    print("All icons generated successfully in src-tauri/icons and public/")
+    print("All official /music icons generated successfully in src-tauri/icons and public/")
 
 
 if __name__ == "__main__":
