@@ -29,7 +29,7 @@ yinwu_app/
 │   ├── build-macos.yml             # macOS Universal 通用版构建工作流
 │   ├── build-linux.yml             # Linux (.AppImage / .deb) 构建工作流
 │   ├── build-android.yml           # Android APK 构建工作流
-│   └── build-ios.yml               # iOS 工程与归档构建工作流
+│   └── build-ios.yml               # iOS 无签名 IPA 构建工作流
 ├── public/                         # 静态资源与浏览器预览图标
 ├── scripts/
 │   ├── generate_icons.py           # 全平台图标生成脚本
@@ -126,4 +126,4 @@ base64 -w 0 yinwu-release.jks
    git tag v1.0.0
    git push origin v1.0.0
    ```
-3. 也可以在 GitHub 仓库的 **Actions** 左侧选择任意单个平台工作流（Windows / macOS / Linux / Android / iOS）点击 **Run workflow** 单独触发打包，并在运行结束后下载对应安装包或 `yinwu-android-universal.apk`。
+3. 也可以在 GitHub 仓库的 **Actions** 左侧选择任意单个平台工作流（Windows / macOS / Linux / Android / iOS）点击 **Run workflow** 单独触发打包，并在运行结束后下载对应安装包、`yinwu-android-universal.apk` 或 `yinwu-ios.ipa`（无签名标准 `.ipa`，支持巨魔 TrollStore、轻松签、Sideloadly、AltStore 直接导入安装或自签）。

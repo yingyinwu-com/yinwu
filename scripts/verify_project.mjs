@@ -91,7 +91,7 @@ const expectedWorkflows = [
   { file: 'build-macos.yml', tokens: ['workflow_dispatch:', 'universal-apple-darwin'] },
   { file: 'build-linux.yml', tokens: ['workflow_dispatch:', '--bundles deb,appimage'] },
   { file: 'build-android.yml', tokens: ['workflow_dispatch:', 'yinwu-android-universal.apk', 'patch_android_project.py'] },
-  { file: 'build-ios.yml', tokens: ['workflow_dispatch:', 'patch_ios_project.py', 'aarch64-apple-ios'] },
+  { file: 'build-ios.yml', tokens: ['workflow_dispatch:', 'patch_ios_project.py', 'yinwu-ios.ipa', 'CODE_SIGNING_ALLOWED=NO'] },
 ];
 for (const wf of expectedWorkflows) {
   const wfPath = path.join(ROOT, '.github', 'workflows', wf.file);

@@ -1,4 +1,4 @@
-name: 构建 iOS 工程与归档
+name: 构建 iOS 客户端 (IPA 无签名直装包)
 
 on:
   push:
@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      release_tag:
+        description: '可选：指定要补充上传的 Release 标签（如 v1.0.3）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -20,8 +25,8 @@ env:
 
 jobs:
   build-ios:
-    name: iOS 工程与无签名归档验证
-    runs-on: macos-latest
+    name: iOS 无签名 IPA（巨魔 / 轻松签 / 自签通用）
+    runs-on: macos-15
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v4
@@ -57,24 +62,51 @@ jobs:
           npx tauri ios init --ci
           python3 scripts/patch_ios_project.py
 
-      - name: 编译 iOS Rust 原生静态库与 Xcode 工程归档
+      - name: 编译无签名 xcarchive 并打包标准 IPA
         run: |
-          cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios
-          cargo build --manifest-path src-tauri/Cargo.toml --release --target aarch64-apple-ios
-          mkdir -p dist-ios
-          tar -czf dist-ios/yinwu-ios-xcode-project.tar.gz -C src-tauri/gen apple
+          PROJECT_PATH=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" | head -n 1)
+          echo "Detected Xcode project: $PROJECT_PATH"
+          SCHEME_NAME=$(xcodebuild -list -json -project "$PROJECT_PATH" | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          schemes = data.get('project', {}).get('schemes', [])
+          ios_schemes = [s for s in schemes if s.endswith('_iOS')]
+          print(ios_schemes[0] if ios_schemes else (schemes[0] if schemes else ''))
+          ")
+          echo "Detected Xcode scheme: $SCHEME_NAME"
 
-      - name: 上传 iOS 工程归档
+          xcodebuild archive \
+            -project "$PROJECT_PATH" \
+            -scheme "$SCHEME_NAME" \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            -archivePath "build/YinWu.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO
+
+          APP_PATH=$(find build/YinWu.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Packaged .app: $APP_PATH"
+
+          rm -rf build/ipa_stage dist-ios
+          mkdir -p build/ipa_stage/Payload dist-ios
+          cp -R "$APP_PATH" build/ipa_stage/Payload/
+          (cd build/ipa_stage && zip -qry ../../dist-ios/yinwu-ios.ipa Payload)
+          ls -lh dist-ios/yinwu-ios.ipa
+
+      - name: 上传 iOS IPA 安装包
         uses: actions/upload-artifact@v4
         with:
-          name: yinwu-ios-project
-          path: dist-ios/yinwu-ios-xcode-project.tar.gz
+          name: yinwu-ios-ipa
+          path: dist-ios/yinwu-ios.ipa
 
       - name: 发布到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-ios-{0}', github.run_number) }}
-          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'iOS 工程归档' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || format('v1.0.0-ios-{0}', github.run_number)) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || 'iOS 构建') }}"
           generate_release_notes: true
-          files: dist-ios/yinwu-ios-xcode-project.tar.gz
+          files: dist-ios/yinwu-ios.ipa
