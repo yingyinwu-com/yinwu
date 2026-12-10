@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+}
+
+/* 3-bar dynamic equalizer wave animation for active playing rows */
+@keyframes yinwu-eq {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.yinwu-eq-bar {
+  transform-origin: bottom center;
+  animation: yinwu-eq 0.9s ease-in-out infinite;
+}
+
+.yinwu-eq-bar-delay-1 {
+  animation-delay: -0.3s;
+}
+
+.yinwu-eq-bar-delay-2 {
+  animation-delay: -0.6s;
+}
+
+/* Vinyl disc slow rotation */
+@keyframes yinwu-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.yinwu-vinyl-spinning {
+  animation: yinwu-vinyl-spin 22s linear infinite;
+}
+
+.yinwu-vinyl-paused {
+  animation: yinwu-vinyl-spin 22s linear infinite;
+  animation-play-state: paused;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+.safe-top {
+  padding-top: var(--safe-top);
+}
+
+.safe-bottom {
+  padding-bottom: var(--safe-bottom);
+}
