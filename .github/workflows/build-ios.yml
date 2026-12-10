@@ -26,7 +26,7 @@ env:
 jobs:
   build-ios:
     name: iOS 无签名 IPA（巨魔 / 轻松签 / 自签通用）
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v4
@@ -48,7 +48,7 @@ jobs:
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ios-aarch64
+          key: ios-aarch64-intel
 
       - name: 安装依赖、测试与构建前端资源
         run: |
