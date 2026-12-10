@@ -3,6 +3,7 @@ export type PlatformId =
   | 'jamendo'
   | 'audius'
   | 'radio'
+  | 'local'
   | 'wy'
   | 'tx'
   | 'kw'
@@ -96,6 +97,7 @@ export interface PlayerSettings {
   minimizeToTray: boolean;
   autostart: boolean;
   jamendoClientId: string;
+  localMusicDirs: string[];
 }
 
 export interface AppStoreData {
@@ -144,9 +146,16 @@ export interface StorageStatus {
   sizeBytes: number;
 }
 
+export interface LocalScanResult {
+  defaultDir: string;
+  scannedDirs: string[];
+  tracks: Track[];
+}
+
 export type AppPage =
   | 'discover'
   | 'search'
+  | 'local'
   | 'radio'
   | 'plaza'
   | 'sources'

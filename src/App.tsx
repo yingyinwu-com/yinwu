@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { LibraryPage } from './pages/LibraryPage';
+import { LocalMusicPage } from './pages/LocalMusicPage';
 import { PlazaPage } from './pages/PlazaPage';
 import { RadioPage } from './pages/RadioPage';
 import { SearchPage } from './pages/SearchPage';
@@ -23,6 +24,8 @@ export const App: React.FC = () => {
         return <DiscoverPage />;
       case 'search':
         return <SearchPage />;
+      case 'local':
+        return <LocalMusicPage />;
       case 'radio':
         return <RadioPage />;
       case 'plaza':

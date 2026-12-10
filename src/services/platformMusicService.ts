@@ -12,6 +12,7 @@ export const PLATFORM_LABELS: Record<string, string> = {
   jamendo: 'Jamendo',
   audius: 'Audius',
   radio: '电台 FM',
+  local: '本地音乐',
 };
 
 export interface ParsedPlaylistInput {

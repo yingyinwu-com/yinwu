@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppStoreData,
   AudioProxyRegistration,
+  LocalScanResult,
   NativeHttpRequest,
   NativeHttpResponse,
   StorageStatus,
@@ -42,6 +43,7 @@ export function getDefaultStoreData(): AppStoreData {
       minimizeToTray: true,
       autostart: false,
       jamendoClientId: '',
+      localMusicDirs: [],
     },
     favorites: [],
     playlists: [],
@@ -152,6 +154,49 @@ export async function getAudioProxyInfo(): Promise<{
     return invoke('get_audio_proxy_info');
   }
   return { running: false, port: null, activeStreams: 0 };
+}
+
+export async function registerLocalAudioFile(path: string): Promise<AudioProxyRegistration> {
+  if (isNativeRuntime()) {
+    return invoke<AudioProxyRegistration>('register_local_audio_file', { path });
+  }
+  return {
+    proxyUrl: path,
+    token: 'local-preview',
+    port: 0,
+  };
+}
+
+export async function getDefaultMusicDir(): Promise<string> {
+  if (isNativeRuntime()) {
+    return invoke<string>('get_default_music_dir');
+  }
+  return '';
+}
+
+export async function scanLocalMusic(customDirs?: string[]): Promise<LocalScanResult> {
+  if (isNativeRuntime()) {
+    return invoke<LocalScanResult>('scan_local_music', {
+      customDirs: customDirs ?? null,
+    });
+  }
+  return {
+    defaultDir: '',
+    scannedDirs: [],
+    tracks: [],
+  };
+}
+
+export async function pickLocalFolder(title = '选择本地音乐文件夹'): Promise<string | null> {
+  if (!isNativeRuntime()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const selected = await open({
+    title,
+    directory: true,
+    multiple: false,
+  });
+  if (!selected || Array.isArray(selected)) return null;
+  return selected;
 }
 
 export async function loadAppData(): Promise<AppStoreData> {

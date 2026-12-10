@@ -1,12 +1,14 @@
 mod audio_proxy;
 mod http_bridge;
+mod local_music;
 mod security;
 mod storage;
 #[cfg(desktop)]
 mod tray;
 
-use audio_proxy::{get_audio_proxy_info, register_audio_stream, AudioProxyState};
+use audio_proxy::{get_audio_proxy_info, register_audio_stream, register_local_audio_file, AudioProxyState};
 use http_bridge::{native_http_request, HttpClientState};
+use local_music::{get_default_music_dir, scan_local_music};
 use storage::{
     append_play_history, get_storage_status, load_app_data, read_local_text_file, save_app_data,
     write_local_text_file, StorageState,
@@ -94,7 +96,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             native_http_request,
             register_audio_stream,
+            register_local_audio_file,
             get_audio_proxy_info,
+            get_default_music_dir,
+            scan_local_music,
             load_app_data,
             save_app_data,
             append_play_history,

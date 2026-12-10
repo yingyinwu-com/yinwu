@@ -67,6 +67,8 @@ pub struct PlayerSettings {
     pub minimize_to_tray: bool,
     pub autostart: bool,
     pub jamendo_client_id: String,
+    #[serde(default)]
+    pub local_music_dirs: Vec<String>,
 }
 
 impl Default for PlayerSettings {
@@ -79,6 +81,7 @@ impl Default for PlayerSettings {
             minimize_to_tray: true,
             autostart: false,
             jamendo_client_id: String::new(),
+            local_music_dirs: Vec::new(),
         }
     }
 }

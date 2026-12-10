@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Compass,
+  HardDrive,
   Heart,
   ListMusic,
   Monitor,
@@ -25,6 +26,7 @@ interface LayoutProps {
 const DESKTOP_NAV: Array<{ id: AppPage; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'discover', label: '发现精选', icon: Compass },
   { id: 'search', label: '全网搜索', icon: Search },
+  { id: 'local', label: '本地音乐', icon: HardDrive },
   { id: 'radio', label: '电台 FM', icon: Radio },
   { id: 'plaza', label: '歌单与榜单', icon: ListMusic },
   { id: 'sources', label: '自定义音源', icon: PlugZap },
@@ -159,6 +161,18 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </form>
 
             <div className="flex items-center gap-1.5 md:hidden">
+              <button
+                type="button"
+                onClick={() => setActivePage('local')}
+                className={`p-2 rounded-xl transition-colors ${
+                  activePage === 'local'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title="本地音乐"
+              >
+                <HardDrive className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setActivePage('sources')}

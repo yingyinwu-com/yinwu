@@ -2,10 +2,14 @@ import { create } from 'zustand';
 import {
   appendPlayHistory,
   getAutostartEnabled,
+  getDefaultMusicDir,
   getDefaultStoreData,
   listenTrayActions,
   loadAppData,
+  pickLocalFolder,
+  registerLocalAudioFile,
   saveAppData,
+  scanLocalMusic,
   setAutostartEnabled,
   syncTrayState,
 } from '../bridge/nativeBridge';
@@ -49,6 +53,11 @@ interface PlayerStoreState {
   history: Track[];
   customSources: CustomSourceRecord[];
   sourceRuntimes: Record<string, CustomSourceRuntimeState>;
+
+  localTracks: Track[];
+  defaultMusicDir: string;
+  scannedLocalDirs: string[];
+  isScanningLocal: boolean;
 
   queue: Track[];
   currentIndex: number;
@@ -108,6 +117,11 @@ interface PlayerStoreState {
   promoteSourceToTop: (id: string) => Promise<void>;
   removeSource: (id: string) => Promise<void>;
   testCustomSource: (record: CustomSourceRecord) => Promise<{ ok: boolean; message: string; platforms: string[] }>;
+
+  // Local music
+  scanLocalLibrary: (silent?: boolean) => Promise<void>;
+  addLocalMusicFolder: () => Promise<void>;
+  removeLocalMusicFolder: (dir: string) => Promise<void>;
 
   // Settings & backup
   setTheme: (theme: ThemeMode) => void;
@@ -176,6 +190,11 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   history: [],
   customSources: [],
   sourceRuntimes: {},
+
+  localTracks: [],
+  defaultMusicDir: '',
+  scannedLocalDirs: [],
+  isScanningLocal: false,
 
   queue: [],
   currentIndex: -1,
@@ -264,6 +283,14 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
         const runtimes = await lxSourceManager.syncSources(data.customSources);
         set({ sourceRuntimes: runtimes });
       }
+
+      // Silently scan default system music folder and user-configured folders on startup
+      void getDefaultMusicDir()
+        .then((dir) => {
+          if (dir) set({ defaultMusicDir: dir });
+        })
+        .catch(() => {});
+      void get().scanLocalLibrary(true);
 
       void syncTrayState(null, false, mergedSettings.minimizeToTray);
 
@@ -373,13 +400,17 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
     try {
       let playUrl = track.url;
-      if (!playUrl) {
+      if (track.platform === 'local') {
+        const filePath = track.songmid || track.id;
+        const reg = await registerLocalAudioFile(filePath);
+        playUrl = reg.proxyUrl;
+      } else if (!playUrl) {
         playUrl = await lxSourceManager.resolveMusicUrl(track, state.settings.quality);
       }
 
       if (sessionId !== playSessionSeq) return;
 
-      const enrichedTrack = { ...track, url: playUrl };
+      const enrichedTrack = track.platform === 'local' ? { ...track, url: undefined } : { ...track, url: playUrl };
       if (!track.lrc && ['wy', 'tx', 'kw', 'kg', 'mg'].includes(track.platform)) {
         void lxSourceManager.resolveLyric(track).then((lrc) => {
           if (lrc && sessionId === playSessionSeq && get().currentTrack?.id === track.id) {
@@ -734,6 +765,53 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
   testCustomSource: async (record) => {
     return lxSourceManager.testSource(record);
+  },
+
+  scanLocalLibrary: async (silent = false) => {
+    set({ isScanningLocal: true });
+    try {
+      const customDirs = get().settings.localMusicDirs ?? [];
+      const res = await scanLocalMusic(customDirs);
+      set({
+        localTracks: res.tracks,
+        defaultMusicDir: res.defaultDir,
+        scannedLocalDirs: res.scannedDirs,
+      });
+      if (!silent) {
+        get().showToast(`扫描完成，共发现 ${res.tracks.length} 首本地曲目`, 'success');
+      }
+    } catch (err) {
+      if (!silent) {
+        get().showToast(err instanceof Error ? err.message : '扫描本地音乐失败', 'error');
+      }
+    } finally {
+      set({ isScanningLocal: false });
+    }
+  },
+
+  addLocalMusicFolder: async () => {
+    try {
+      const folder = await pickLocalFolder('选择本地音乐文件夹');
+      if (!folder) return;
+      const existing = get().settings.localMusicDirs ?? [];
+      if (existing.includes(folder) || folder === get().defaultMusicDir) {
+        get().showToast('该文件夹已在扫描列表中', 'info');
+        return;
+      }
+      const nextDirs = [...existing, folder];
+      get().updateSettings({ localMusicDirs: nextDirs });
+      await get().scanLocalLibrary(false);
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : '添加文件夹失败', 'error');
+    }
+  },
+
+  removeLocalMusicFolder: async (dir) => {
+    const existing = get().settings.localMusicDirs ?? [];
+    const nextDirs = existing.filter((d) => d !== dir);
+    get().updateSettings({ localMusicDirs: nextDirs });
+    await get().scanLocalLibrary(true);
+    get().showToast('已移除该自定义文件夹', 'info');
   },
 
   setTheme: (theme) => {
