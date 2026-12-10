@@ -64,15 +64,11 @@ jobs:
 
       - name: 规范 macOS 安装包文件名
         run: |
+          APP_VER=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then APP_VER="${GITHUB_REF_NAME#v}"; fi
           mkdir -p dist-macos
           for f in src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do
-            base=$(basename "$f")
-            case "$base" in
-              _*) new_name="YinWu${base}" ;;
-              YinWu*) new_name="$base" ;;
-              *) new_name="YinWu_${base}" ;;
-            esac
-            cp "$f" "dist-macos/$new_name"
+            cp "$f" "dist-macos/YinWu_${APP_VER}_universal.dmg"
           done
           ls -lh dist-macos
 

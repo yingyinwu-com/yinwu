@@ -112,6 +112,8 @@ jobs:
 
       - name: 编译与签名 Android APK
         run: |
+          APP_VER=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then APP_VER="${GITHUB_REF_NAME#v}"; fi
           npx tauri android build --apk --ci
           mkdir -p dist-android
           BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/34.0.0"
@@ -119,9 +121,9 @@ jobs:
             BASENAME=$(basename "$RAW_APK" .apk)
             echo "Found APK: $RAW_APK"
             if echo "$BASENAME" | grep -qi "universal"; then
-              OUT_NAME="yinwu-android-universal.apk"
+              OUT_NAME="YinWu_${APP_VER}_android-universal.apk"
             else
-              OUT_NAME="yinwu-android-${BASENAME}.apk"
+              OUT_NAME="YinWu_${APP_VER}_android-${BASENAME}.apk"
             fi
             "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$RAW_APK" dist-android/aligned.apk
             "$BUILD_TOOLS_DIR/apksigner" sign \

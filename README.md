@@ -26,11 +26,11 @@
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| **Windows (`x86_64`)** | `YinWu_1.0.0_x64-setup.exe` / `yinwu-windows-x64-portable.zip` | 提供标准安装向导与绿色免安装便携版 |
+| **Windows (`x86_64`)** | `YinWu_1.0.0_x64-setup.exe` / `YinWu_1.0.0_x64-portable.zip` | 提供标准安装向导与绿色免安装便携版 |
 | **macOS (`Universal`)** | `YinWu_1.0.0_universal.dmg` | 原生通用版，同时兼容 Apple Silicon (M 系列) 与 Intel 芯片 |
 | **Linux (`x86_64`)** | `YinWu_1.0.0_amd64.AppImage` / `YinWu_1.0.0_amd64.deb` | 提供免安装 AppImage 与 Debian / Ubuntu 安装包 |
-| **Android (`Universal`)** | `yinwu-android-universal.apk` | 全架构通用直装包，支持主流手机、平板与模拟器直接安装 |
-| **iOS (`arm64`)** | `yinwu-ios.ipa` | 标准无签名 IPA，可使用巨魔（TrollStore）、轻松签、Sideloadly 或 AltStore 导入安装 |
+| **Android (`Universal`)** | `YinWu_1.0.0_android-universal.apk` | 全架构通用直装包，支持主流手机、平板与模拟器直接安装 |
+| **iOS (`arm64`)** | `YinWu_1.0.0_ios.ipa` | 标准无签名 IPA，可使用巨魔（TrollStore）、轻松签、Sideloadly 或 AltStore 导入安装 |
 
 ---
 

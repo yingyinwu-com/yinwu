@@ -65,13 +65,13 @@ jobs:
       - name: 整理 Windows 绿色免安装压缩包与安装包
         shell: pwsh
         run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $ver = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $matches[1] } else { $pkg.version }
           New-Item -ItemType Directory -Force -Path dist-release/windows | Out-Null
-          Copy-Item "src-tauri/target/release/yinwu.exe" "dist-release/windows/音屋.exe"
-          Compress-Archive -Path "dist-release/windows/音屋.exe" -DestinationPath "dist-release/yinwu-windows-x64-portable.zip" -Force
+          Copy-Item "src-tauri/target/release/yinwu.exe" "dist-release/windows/YinWu.exe"
+          Compress-Archive -Path "dist-release/windows/YinWu.exe" -DestinationPath "dist-release/YinWu_${ver}_x64-portable.zip" -Force
           Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
-            $newName = $_.Name -replace '^_', 'YinWu_'
-            if ($newName -notmatch '^YinWu_') { $newName = "YinWu_$newName" }
-            Copy-Item $_.FullName "dist-release/$newName"
+            Copy-Item $_.FullName "dist-release/YinWu_${ver}_x64-setup.exe"
           }
           Get-ChildItem dist-release
 

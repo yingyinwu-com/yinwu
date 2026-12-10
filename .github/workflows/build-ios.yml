@@ -87,18 +87,20 @@ jobs:
             exit 1
           fi
 
+          APP_VER=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then APP_VER="${GITHUB_REF_NAME#v}"; fi
           echo "Found compiled .app bundle: $APP_PATH"
           rm -rf build/ipa_stage dist-ios
           mkdir -p build/ipa_stage/Payload dist-ios
           cp -R "$APP_PATH" build/ipa_stage/Payload/
-          (cd build/ipa_stage && zip -qry ../../dist-ios/yinwu-ios.ipa Payload)
-          ls -lh dist-ios/yinwu-ios.ipa
+          (cd build/ipa_stage && zip -qry "../../dist-ios/YinWu_${APP_VER}_ios.ipa" Payload)
+          ls -lh dist-ios/
 
       - name: 上传 iOS IPA 安装包
         uses: actions/upload-artifact@v4
         with:
           name: yinwu-ios-ipa
-          path: dist-ios/yinwu-ios.ipa
+          path: dist-ios/*.ipa
 
       - name: 发布到 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true || inputs.publish_release == 'true'
@@ -107,4 +109,4 @@ jobs:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-ios-{0}', github.run_number)) }}
           name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'iOS 构建') }}"
           generate_release_notes: false
-          files: dist-ios/yinwu-ios.ipa
+          files: dist-ios/*.ipa
