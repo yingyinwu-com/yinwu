@@ -1,0 +1,154 @@
+name: 构建 Android 客户端 (APK 通用直装包)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '是否同时发布到 GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  ANDROID_NDK_VERSION: "27.0.12077973"
+
+jobs:
+  build-android:
+    name: Android APK (全架构通用版)
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 配置 Rust 与 Android 目标平台
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: |
+            aarch64-linux-android
+            armv7-linux-androideabi
+            x86_64-linux-android
+
+      - name: 缓存 Rust 编译产物
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: android-all
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Android SDK 与 NDK
+        run: |
+          ANDROID_SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_SDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_DIR" >> $GITHUB_ENV
+          SDKMANAGER=$(find "$ANDROID_SDK_DIR/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;${{ env.ANDROID_NDK_VERSION }}"
+          echo "NDK_HOME=$ANDROID_SDK_DIR/ndk/${{ env.ANDROID_NDK_VERSION }}" >> $GITHUB_ENV
+
+      - name: 安装依赖、测试与构建前端资源
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:web
+
+      - name: 初始化 Android 工程并注入权限补丁
+        run: |
+          npx tauri android init --ci
+          python3 scripts/patch_android_project.py
+
+      - name: 准备 Android 签名密钥
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keystore"
+          KEYSTORE_PATH="$RUNNER_TEMP/keystore/yinwu-release.jks"
+          if [ -n "$ANDROID_KEY_BASE64" ]; then
+            echo "$ANDROID_KEY_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-yinwu}"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+          else
+            echo "::notice::未检测到正式签名 Secrets，使用临时签名证书构建测试直装包（正式分发请配置 ANDROID_KEY_BASE64）"
+            KEY_ALIAS="yinwu"
+            KEY_PASS="yinwu-release-signing"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias "$KEY_ALIAS" \
+              -storepass "$KEY_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=YinWu, OU=Audio, O=YinWu, L=Beijing, ST=Beijing, C=CN"
+          fi
+
+          cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=$KEYSTORE_PATH
+          storePassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> $GITHUB_ENV
+          echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+          echo "KEY_PASS=$KEY_PASS" >> $GITHUB_ENV
+
+      - name: 编译与签名 Android APK
+        run: |
+          npx tauri android build --apk --ci
+          mkdir -p dist-android
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/34.0.0"
+          while IFS= read -r RAW_APK; do
+            BASENAME=$(basename "$RAW_APK" .apk)
+            echo "Found APK: $RAW_APK"
+            if echo "$BASENAME" | grep -qi "universal"; then
+              OUT_NAME="yinwu-android-universal.apk"
+            else
+              OUT_NAME="yinwu-android-${BASENAME}.apk"
+            fi
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$RAW_APK" dist-android/aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "env:KEY_PASS" \
+              --key-pass "env:KEY_PASS" \
+              --out "dist-android/$OUT_NAME" \
+              dist-android/aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" verify "dist-android/$OUT_NAME"
+            rm -f dist-android/aligned.apk
+          done < <(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | sort)
+          ls -lh dist-android
+
+      - name: 上传 Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: yinwu-android-apk
+          path: dist-android/*.apk
+
+      - name: 发布到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-android-{0}', github.run_number) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Android 构建' }}"
+          generate_release_notes: true
+          files: dist-android/*.apk

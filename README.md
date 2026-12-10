@@ -25,7 +25,11 @@
 ```text
 yinwu_app/
 ├── .github/workflows/
-│   └── release.yml                 # 五端全自动构建与签名发布工作流
+│   ├── build-windows.yml           # Windows 构建工作流
+│   ├── build-macos.yml             # macOS Universal 通用版构建工作流
+│   ├── build-linux.yml             # Linux (.AppImage / .deb) 构建工作流
+│   ├── build-android.yml           # Android APK 构建工作流
+│   └── build-ios.yml               # iOS 工程与归档构建工作流
 ├── public/                         # 静态资源与浏览器预览图标
 ├── scripts/
 │   ├── generate_icons.py           # 全平台图标生成脚本
@@ -82,7 +86,7 @@ npm run verify
 
 ## Android 正式签名配置（GitHub Actions）
 
-工作流默认会自动为打包生成的 APK 进行签名并输出 `yinwu-release-signed.apk`（若未配置正式密钥，将自动生成临时证书以便个人设备测试安装）。
+工作流默认会自动为打包生成的 APK 进行签名并输出 `yinwu-android-universal.apk`（若未配置正式密钥，将自动生成临时证书以便个人设备测试安装）。
 
 如需使用您自己的正式长期签名证书（推荐，便于后续版本覆盖升级），请在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加以下 3 个 Secret：
 
@@ -122,4 +126,4 @@ base64 -w 0 yinwu-release.jks
    git tag v1.0.0
    git push origin v1.0.0
    ```
-3. 也可以在 GitHub 仓库的 **Actions → YinWu 全平台构建与发布 → Run workflow** 中手动点击触发打包，并在运行结束后下载各平台安装包与 `yinwu-release-signed.apk`。
+3. 也可以在 GitHub 仓库的 **Actions** 左侧选择任意单个平台工作流（Windows / macOS / Linux / Android / iOS）点击 **Run workflow** 单独触发打包，并在运行结束后下载对应安装包或 `yinwu-android-universal.apk`。

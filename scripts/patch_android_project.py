@@ -74,20 +74,13 @@ def patch_gradle_signing() -> None:
         print("Gradle signing config already present.")
         return
 
-    imports_block = (
-        "import java.io.FileInputStream\n"
-        "import java.util.Properties\n\n"
-    )
-    if "import java.util.Properties" not in content:
-        content = imports_block + content
-
     signing_snippet = """
     signingConfigs {
         create("release") {
             val propsFile = rootProject.file("keystore.properties")
             if (propsFile.exists()) {
-                val props = Properties()
-                props.load(FileInputStream(propsFile))
+                val props = java.util.Properties()
+                propsFile.inputStream().use { props.load(it) }
                 storeFile = props["storeFile"]?.toString()?.let { file(it) }
                 storePassword = props["storePassword"]?.toString()
                 keyAlias = props["keyAlias"]?.toString()

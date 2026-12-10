@@ -85,12 +85,21 @@ for (const rel of requiredIcons) {
   assert(fs.existsSync(full) && fs.statSync(full).size > 0, `图标文件缺失或为空: ${rel}`);
 }
 
-// 5. Verify GitHub Actions release workflow
-const workflowPath = path.join(ROOT, '.github', 'workflows', 'release.yml');
-assert(fs.existsSync(workflowPath), '缺少 .github/workflows/release.yml');
-const workflowYml = fs.readFileSync(workflowPath, 'utf-8');
-for (const token of ['workflow_dispatch:', 'build-desktop:', 'build-android:', 'build-ios:', 'yinwu-release-signed.apk', 'patch_android_project.py', 'patch_ios_project.py']) {
-  assert(workflowYml.includes(token), `release.yml 缺少必要配置: ${token}`);
+// 5. Verify 5 per-platform GitHub Actions workflows
+const expectedWorkflows = [
+  { file: 'build-windows.yml', tokens: ['workflow_dispatch:', '--bundles nsis'] },
+  { file: 'build-macos.yml', tokens: ['workflow_dispatch:', 'universal-apple-darwin'] },
+  { file: 'build-linux.yml', tokens: ['workflow_dispatch:', '--bundles deb,appimage'] },
+  { file: 'build-android.yml', tokens: ['workflow_dispatch:', 'yinwu-android-universal.apk', 'patch_android_project.py'] },
+  { file: 'build-ios.yml', tokens: ['workflow_dispatch:', 'patch_ios_project.py', 'aarch64-apple-ios'] },
+];
+for (const wf of expectedWorkflows) {
+  const wfPath = path.join(ROOT, '.github', 'workflows', wf.file);
+  assert(fs.existsSync(wfPath), `缺少平台工作流文件 .github/workflows/${wf.file}`);
+  const yml = fs.readFileSync(wfPath, 'utf-8');
+  for (const token of wf.tokens) {
+    assert(yml.includes(token), `${wf.file} 缺少必要配置: ${token}`);
+  }
 }
 
 // 6. Verify user-facing UI text does NOT leak internal technical stack terms

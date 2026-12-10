@@ -1,0 +1,80 @@
+name: 构建 iOS 工程与归档
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '是否同时发布到 GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-ios:
+    name: iOS 工程与无签名归档验证
+    runs-on: macos-latest
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 配置 Rust 与 iOS 目标平台
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: |
+            aarch64-apple-ios
+            aarch64-apple-ios-sim
+
+      - name: 缓存 Rust 编译产物
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios-aarch64
+
+      - name: 安装依赖、测试与构建前端资源
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build:web
+
+      - name: 初始化 iOS 工程并应用后台音频补丁
+        run: |
+          npx tauri ios init --ci
+          python3 scripts/patch_ios_project.py
+
+      - name: 编译 iOS Rust 原生静态库与 Xcode 工程归档
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios
+          cargo build --manifest-path src-tauri/Cargo.toml --release --target aarch64-apple-ios
+          mkdir -p dist-ios
+          tar -czf dist-ios/yinwu-ios-xcode-project.tar.gz -C src-tauri/gen apple
+
+      - name: 上传 iOS 工程归档
+        uses: actions/upload-artifact@v4
+        with:
+          name: yinwu-ios-project
+          path: dist-ios/yinwu-ios-xcode-project.tar.gz
+
+      - name: 发布到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-ios-{0}', github.run_number) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'iOS 工程归档' }}"
+          generate_release_notes: true
+          files: dist-ios/yinwu-ios-xcode-project.tar.gz
