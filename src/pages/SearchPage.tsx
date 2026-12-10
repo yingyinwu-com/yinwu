@@ -3,7 +3,11 @@ import { Loader2, Play, PlugZap, Search } from 'lucide-react';
 import { TrackList } from '../components/TrackList';
 import { lxSourceManager } from '../runtime/lxManager';
 import { filterCuratedTracks } from '../services/curatedCatalog';
-import { fetchAudiusTracks, fetchJamendoTracks } from '../services/indieMusicService';
+import {
+  fetchAudiusTracks,
+  fetchJamendoTracks,
+  JAMENDO_TAGS,
+} from '../services/indieMusicService';
 import { PLATFORM_LABELS, searchPlatformSongs } from '../services/platformMusicService';
 import { fetchRadioStations } from '../services/radioService';
 import { usePlayerStore } from '../store/usePlayerStore';
@@ -14,8 +18,8 @@ const SEARCH_TABS: Array<{ id: PlatformId; label: string; needsSource?: boolean 
   { id: 'tx', label: 'QQ 音乐', needsSource: true },
   { id: 'kw', label: '酷我音乐', needsSource: true },
   { id: 'kg', label: '酷狗音乐', needsSource: true },
-  { id: 'jamendo', label: 'Jamendo 乐库' },
-  { id: 'audius', label: 'Audius 乐库' },
+  { id: 'jamendo', label: 'Jamendo 独立乐库' },
+  { id: 'audius', label: 'Audius 热门榜' },
   { id: 'radio', label: '电台 FM' },
   { id: 'curated', label: '精选免费' },
 ];
@@ -23,36 +27,42 @@ const SEARCH_TABS: Array<{ id: PlatformId; label: string; needsSource?: boolean 
 export const SearchPage: React.FC = () => {
   const submittedSearchQuery = usePlayerStore((s) => s.submittedSearchQuery);
   const searchNonce = usePlayerStore((s) => s.searchNonce);
+  const searchActiveTab = usePlayerStore((s) => s.searchActiveTab) as PlatformId;
+  const searchResultsByTab = usePlayerStore((s) => s.searchResultsByTab);
+  const setSearchActiveTab = usePlayerStore((s) => s.setSearchActiveTab);
+  const setSearchResultsForTab = usePlayerStore((s) => s.setSearchResultsForTab);
+
   const jamendoClientId = usePlayerStore((s) => s.settings.jamendoClientId);
-  const sourceRuntimes = usePlayerStore((s) => s.sourceRuntimes);
   const playList = usePlayerStore((s) => s.playList);
   const setActivePage = usePlayerStore((s) => s.setActivePage);
   const showToast = usePlayerStore((s) => s.showToast);
 
   const readyPlatforms = lxSourceManager.getSupportedPlatforms();
-  const defaultTab: PlatformId =
-    (['wy', 'tx', 'kw', 'kg'] as PlatformId[]).find((p) => readyPlatforms.includes(p)) ??
-    'wy';
-
-  const [tab, setTab] = useState<PlatformId>(defaultTab);
-  const [tracks, setTracks] = useState<Track[]>([]);
+  const [jamendoTag, setJamendoTag] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Sync default tab if user enables a source later
-  useEffect(() => {
-    if (!readyPlatforms.includes(tab) && ['wy', 'tx', 'kw', 'kg'].includes(tab)) {
-      const first = (['wy', 'tx', 'kw', 'kg'] as PlatformId[]).find((p) =>
-        readyPlatforms.includes(p)
-      );
-      if (first) setTab(first);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceRuntimes]);
+  const tab: PlatformId = SEARCH_TABS.some((t) => t.id === searchActiveTab)
+    ? searchActiveTab
+    : 'wy';
+  const cacheKey = tab === 'jamendo' ? `jamendo:${jamendoTag}` : tab;
+  const cachedTracks: Track[] | undefined = searchResultsByTab[cacheKey];
+  const tracks = cachedTracks ?? [];
 
   useEffect(() => {
     const q = submittedSearchQuery.trim();
-    if (!q) {
-      setTracks([]);
+    const canBrowseWithoutQuery =
+      tab === 'jamendo' || tab === 'audius' || tab === 'curated' || tab === 'radio';
+
+    if (!q && !canBrowseWithoutQuery) {
+      return;
+    }
+
+    // Reuse cached results when switching back from another page
+    if (cachedTracks && searchNonce === 0 && !q) {
+      return;
+    }
+    if (cachedTracks && cachedTracks.length > 0 && searchNonce > 0) {
+      // Only re-fetch if cache for this tab hasn't been populated for current search
       return;
     }
 
@@ -64,7 +74,11 @@ export const SearchPage: React.FC = () => {
         if (tab === 'curated') {
           result = filterCuratedTracks('all', q);
         } else if (tab === 'jamendo') {
-          result = await fetchJamendoTracks({ query: q, clientId: jamendoClientId });
+          result = await fetchJamendoTracks({
+            query: q,
+            tag: jamendoTag,
+            clientId: jamendoClientId,
+          });
         } else if (tab === 'audius') {
           result = await fetchAudiusTracks({ query: q });
         } else if (tab === 'radio') {
@@ -73,11 +87,10 @@ export const SearchPage: React.FC = () => {
           result = await searchPlatformSongs(tab, q, 30);
         }
         if (!cancelled) {
-          setTracks(result);
+          setSearchResultsForTab(cacheKey, result);
         }
       } catch (err) {
         if (!cancelled) {
-          setTracks([]);
           showToast(err instanceof Error ? err.message : '搜索失败，请稍后重试', 'error');
         }
       } finally {
@@ -91,7 +104,17 @@ export const SearchPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [submittedSearchQuery, searchNonce, tab, jamendoClientId, showToast]);
+  }, [
+    submittedSearchQuery,
+    searchNonce,
+    tab,
+    jamendoTag,
+    jamendoClientId,
+    cacheKey,
+    cachedTracks,
+    setSearchResultsForTab,
+    showToast,
+  ]);
 
   const currentTabRequiresSource =
     SEARCH_TABS.find((t) => t.id === tab)?.needsSource && !readyPlatforms.includes(tab);
@@ -105,7 +128,7 @@ export const SearchPage: React.FC = () => {
             <span>
               {submittedSearchQuery
                 ? `「${submittedSearchQuery}」的搜索结果`
-                : '全网音乐与电台搜索'}
+                : '全网搜索与独立乐库'}
             </span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -134,7 +157,7 @@ export const SearchPage: React.FC = () => {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => setSearchActiveTab(item.id)}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                 active
                   ? 'bg-emerald-500 text-white shadow-sm'
@@ -142,13 +165,31 @@ export const SearchPage: React.FC = () => {
               }`}
             >
               <span>{item.label}</span>
-              {locked && (
-                <span className="text-[10px] opacity-70">（未配源）</span>
-              )}
+              {locked && <span className="text-[10px] opacity-70">（未配源）</span>}
             </button>
           );
         })}
       </div>
+
+      {/* Jamendo Genre Chips */}
+      {tab === 'jamendo' && (
+        <div className="flex flex-wrap gap-2">
+          {JAMENDO_TAGS.map((tag) => (
+            <button
+              key={tag.id || 'all'}
+              type="button"
+              onClick={() => setJamendoTag(tag.id)}
+              className={`rounded-xl px-3 py-1 text-xs font-medium transition-colors ${
+                jamendoTag === tag.id
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700'
+              }`}
+            >
+              {tag.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {currentTabRequiresSource && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -169,7 +210,7 @@ export const SearchPage: React.FC = () => {
       {loading ? (
         <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-          <span>正在检索「{submittedSearchQuery}」...</span>
+          <span>正在检索「{submittedSearchQuery || PLATFORM_LABELS[tab]}」...</span>
         </div>
       ) : (
         <TrackList
@@ -177,7 +218,7 @@ export const SearchPage: React.FC = () => {
           emptyText={
             submittedSearchQuery
               ? `在 ${PLATFORM_LABELS[tab]} 中暂未找到「${submittedSearchQuery}」相关结果`
-              : '请在顶部搜索框输入歌曲名、歌手或电台关键词后按回车搜索'
+              : '请在顶部搜索框输入歌曲名、歌手或电台关键词后按回车搜索，或切换到独立乐库直接浏览'
           }
         />
       )}

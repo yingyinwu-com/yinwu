@@ -6,7 +6,6 @@ import { BUILTIN_RADIO_STATIONS } from '../services/radioService';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 export const DiscoverPage: React.FC = () => {
-  const searchQuery = usePlayerStore((s) => s.searchQuery);
   const history = usePlayerStore((s) => s.history);
   const playList = usePlayerStore((s) => s.playList);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -15,8 +14,8 @@ export const DiscoverPage: React.FC = () => {
   const [category, setCategory] = useState('all');
 
   const curatedList = useMemo(
-    () => filterCuratedTracks(category, searchQuery),
-    [category, searchQuery]
+    () => filterCuratedTracks(category),
+    [category]
   );
 
   const quickStations = BUILTIN_RADIO_STATIONS.slice(0, 4);

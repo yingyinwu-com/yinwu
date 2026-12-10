@@ -53,12 +53,14 @@ export const PlayerBar: React.FC = () => {
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
+  const [draggingTime, setDraggingTime] = useState<number | null>(null);
 
   const isLive = Boolean(currentTrack?.isLive);
   const effectiveDuration = isLive ? 0 : Math.max(duration, currentTrack?.duration ?? 0);
+  const displayTime = draggingTime !== null ? draggingTime : currentTime;
   const progressPct =
     !isLive && effectiveDuration > 0
-      ? Math.min(100, Math.max(0, (currentTime / effectiveDuration) * 100))
+      ? Math.min(100, Math.max(0, (displayTime / effectiveDuration) * 100))
       : 0;
 
   const isLiked = currentTrack
@@ -78,8 +80,14 @@ export const PlayerBar: React.FC = () => {
           max={effectiveDuration > 0 ? effectiveDuration : 100}
           step={0.5}
           disabled={!currentTrack || isLive || effectiveDuration <= 0}
-          value={isLive ? 0 : Math.min(currentTime, effectiveDuration || 100)}
-          onChange={(e) => seekTo(Number(e.target.value))}
+          value={isLive ? 0 : Math.min(displayTime, effectiveDuration || 100)}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            setDraggingTime(val);
+            seekTo(val);
+          }}
+          onMouseUp={() => setDraggingTime(null)}
+          onTouchEnd={() => setDraggingTime(null)}
           aria-label="播放进度"
           className="w-full h-1.5 appearance-none bg-slate-200 dark:bg-slate-800 cursor-pointer accent-emerald-500 disabled:cursor-default"
           style={{

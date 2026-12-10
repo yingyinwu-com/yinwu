@@ -20,6 +20,7 @@ class AudioEngine {
   private hls: Hls | null = null;
   private callbacks: AudioEngineCallbacks | null = null;
   private loadSeq = 0;
+  private intentionalStop = false;
 
   init(callbacks: AudioEngineCallbacks): void {
     this.callbacks = callbacks;
@@ -27,19 +28,29 @@ class AudioEngine {
 
     const audio = new Audio();
     audio.preload = 'auto';
-    audio.crossOrigin = 'anonymous';
+    // Do NOT set `crossOrigin = 'anonymous'` on HTMLAudioElement:
+    // most music CDNs do not send CORS headers and setting it blocks playback.
 
     audio.addEventListener('timeupdate', () => {
+      if (this.intentionalStop) return;
       const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
       this.callbacks?.onTimeUpdate(audio.currentTime || 0, dur);
     });
 
     audio.addEventListener('durationchange', () => {
+      if (this.intentionalStop) return;
       const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
       this.callbacks?.onTimeUpdate(audio.currentTime || 0, dur);
     });
 
     audio.addEventListener('play', () => {
+      this.intentionalStop = false;
+      this.callbacks?.onPlayStateChange(true);
+      this.updateMediaSessionState('playing');
+    });
+
+    audio.addEventListener('playing', () => {
+      this.intentionalStop = false;
       this.callbacks?.onPlayStateChange(true);
       this.updateMediaSessionState('playing');
     });
@@ -54,9 +65,10 @@ class AudioEngine {
     });
 
     audio.addEventListener('error', () => {
-      // Ignore abort errors during rapid track switching
-      if (!audio.src) return;
-      this.callbacks?.onError('当前音频流加载失败，正在尝试恢复或切换');
+      if (this.intentionalStop) return;
+      const currentAttr = audio.getAttribute('src');
+      if (!currentAttr) return;
+      this.callbacks?.onError('当前音频流无法播放，请尝试切换其他歌曲或音源');
     });
 
     this.audio = audio;
@@ -119,12 +131,19 @@ class AudioEngine {
     }
   }
 
+  isActuallyPlaying(): boolean {
+    if (!this.audio) return false;
+    return !this.audio.paused && !this.audio.ended;
+  }
+
   async loadAndPlay(track: Track, resolvedUrl: string, headers?: Record<string, string>): Promise<void> {
     if (!this.audio) return;
     const seq = ++this.loadSeq;
 
+    this.intentionalStop = true;
     this.destroyHls();
     this.audio.pause();
+    this.audio.removeAttribute('src');
     this.updateMediaSessionMetadata(track);
 
     let playUrl = resolvedUrl;
@@ -134,9 +153,13 @@ class AudioEngine {
       playUrl = registration.proxyUrl;
     }
 
+    if (seq !== this.loadSeq) return;
+
     const isHlsStream =
       resolvedUrl.toLowerCase().includes('.m3u8') ||
       resolvedUrl.toLowerCase().includes('mpegurl');
+
+    this.intentionalStop = false;
 
     if (isHlsStream && Hls.isSupported()) {
       const hls = new Hls({
@@ -149,7 +172,7 @@ class AudioEngine {
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (seq !== this.loadSeq) return;
         void this.audio?.play().catch(() => {
-          this.callbacks?.onError('浏览器拦截了自动播放，请点击播放按钮继续');
+          this.callbacks?.onError('请点击播放按钮开始收听');
         });
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -160,7 +183,6 @@ class AudioEngine {
       return;
     }
 
-    // Native audio element (also covers iOS/macOS Safari native HLS playback)
     this.audio.src = playUrl;
     this.audio.load();
     try {
@@ -168,10 +190,13 @@ class AudioEngine {
     } catch (err) {
       if (seq === this.loadSeq) {
         const msg = err instanceof Error ? err.message : '';
+        if (msg.toLowerCase().includes('abort')) {
+          return;
+        }
         if (msg.toLowerCase().includes('notallowed') || msg.toLowerCase().includes('interact')) {
           this.callbacks?.onError('请手动点击播放按钮开始播放');
         } else {
-          this.callbacks?.onError('音频播放失败，该资源可能暂时不可用');
+          this.callbacks?.onError('音频加载失败，该资源可能暂时不可用');
         }
       }
     }
@@ -179,17 +204,23 @@ class AudioEngine {
 
   async play(): Promise<void> {
     if (!this.audio) return;
+    this.intentionalStop = false;
     await this.audio.play();
   }
 
   pause(): void {
-    this.audio?.pause();
+    if (!this.audio) return;
+    this.audio.pause();
   }
 
   seek(timeSeconds: number): void {
     if (!this.audio) return;
     if (Number.isFinite(timeSeconds) && timeSeconds >= 0) {
-      this.audio.currentTime = timeSeconds;
+      try {
+        this.audio.currentTime = timeSeconds;
+      } catch {
+        // Ignore seek errors before metadata is ready
+      }
     }
   }
 
@@ -201,12 +232,14 @@ class AudioEngine {
 
   stop(): void {
     this.loadSeq++;
+    this.intentionalStop = true;
     this.destroyHls();
     if (this.audio) {
       this.audio.pause();
       this.audio.removeAttribute('src');
       this.audio.load();
     }
+    this.callbacks?.onPlayStateChange(false);
   }
 }
 

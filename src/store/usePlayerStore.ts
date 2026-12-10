@@ -38,6 +38,8 @@ interface PlayerStoreState {
   searchQuery: string;
   submittedSearchQuery: string;
   searchNonce: number;
+  searchActiveTab: string;
+  searchResultsByTab: Record<string, Track[]>;
   immersiveOpen: boolean;
   queueOpen: boolean;
 
@@ -67,6 +69,8 @@ interface PlayerStoreState {
   setActivePage: (page: AppPage) => void;
   setSearchQuery: (q: string) => void;
   triggerGlobalSearch: (q?: string) => void;
+  setSearchActiveTab: (tab: string) => void;
+  setSearchResultsForTab: (tab: string, tracks: Track[]) => void;
   setImmersiveOpen: (open: boolean) => void;
   setQueueOpen: (open: boolean) => void;
   showToast: (message: string, type?: ToastItem['type']) => void;
@@ -116,6 +120,9 @@ interface PlayerStoreState {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let sleepCheckTimer: ReturnType<typeof setInterval> | null = null;
+let themeMediaBound = false;
+let initPromiseRef: Promise<void> | null = null;
+let playSessionSeq = 0;
 
 function schedulePersist(getState: () => PlayerStoreState): void {
   if (saveTimer) clearTimeout(saveTimer);
@@ -152,14 +159,14 @@ function applyThemeToDom(theme: ThemeMode): void {
   }
 }
 
-let themeMediaBound = false;
-
 export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   initialized: false,
   activePage: 'discover',
   searchQuery: '',
   submittedSearchQuery: '',
   searchNonce: 0,
+  searchActiveTab: 'wy',
+  searchResultsByTab: {},
   immersiveOpen: false,
   queueOpen: false,
 
@@ -186,105 +193,110 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
 
   initApp: async () => {
     if (get().initialized) return;
+    if (initPromiseRef) return initPromiseRef;
 
-    audioEngine.init({
-      onTimeUpdate: (currentTime, duration) => {
-        set({ currentTime, duration });
-      },
-      onEnded: () => {
-        const state = get();
-        if (state.settings.playMode === 'single') {
-          audioEngine.seek(0);
-          void audioEngine.play();
-        } else {
-          void state.nextTrack();
-        }
-      },
-      onPlayStateChange: (isPlaying) => {
-        set({ isPlaying });
-        const st = get();
-        void syncTrayState(
-          st.currentTrack ? `${st.currentTrack.title} - ${st.currentTrack.artist}` : null,
-          isPlaying,
-          st.settings.minimizeToTray
-        );
-      },
-      onError: (msg) => {
-        get().showToast(msg, 'error');
-      },
-      onNext: () => {
-        void get().nextTrack();
-      },
-      onPrev: () => {
-        void get().prevTrack();
-      },
-    });
-
-    const data = await loadAppData();
-    const realAutostart = await getAutostartEnabled().catch(() => data.settings.autostart);
-    const mergedSettings: PlayerSettings = {
-      ...data.settings,
-      autostart: realAutostart,
-    };
-
-    applyThemeToDom(mergedSettings.theme);
-    if (!themeMediaBound && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      themeMediaBound = true;
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      const onSystemThemeChange = () => {
-        if (get().settings.theme === 'system') {
-          applyThemeToDom('system');
-        }
-      };
-      if (typeof mq.addEventListener === 'function') {
-        mq.addEventListener('change', onSystemThemeChange);
-      }
-    }
-    audioEngine.setVolume(mergedSettings.volume, false);
-
-    set({
-      initialized: true,
-      settings: mergedSettings,
-      favorites: data.favorites,
-      playlists: data.playlists,
-      history: data.history,
-      customSources: data.customSources,
-    });
-
-    if (data.customSources.length > 0) {
-      const runtimes = await lxSourceManager.syncSources(data.customSources);
-      set({ sourceRuntimes: runtimes });
-    }
-
-    void syncTrayState(null, false, mergedSettings.minimizeToTray);
-
-    void listenTrayActions((action) => {
-      const s = get();
-      if (action === 'toggle_play') {
-        void s.togglePlayPause();
-      } else if (action === 'next_track') {
-        void s.nextTrack();
-      } else if (action === 'prev_track') {
-        void s.prevTrack();
-      } else if (action === 'autostart_toggled') {
-        void getAutostartEnabled().then((enabled) => {
-          get().updateSettings({ autostart: enabled });
-        });
-      }
-    });
-
-    if (!sleepCheckTimer) {
-      sleepCheckTimer = setInterval(() => {
-        const { sleepTimerEndAt, isPlaying } = get();
-        if (sleepTimerEndAt && Date.now() >= sleepTimerEndAt) {
-          set({ sleepTimerMinutes: null, sleepTimerEndAt: null });
-          if (isPlaying) {
-            audioEngine.pause();
-            get().showToast('睡眠定时已到，已自动暂停播放', 'info');
+    initPromiseRef = (async () => {
+      audioEngine.init({
+        onTimeUpdate: (currentTime, duration) => {
+          set({ currentTime, duration });
+        },
+        onEnded: () => {
+          const state = get();
+          if (state.settings.playMode === 'single') {
+            audioEngine.seek(0);
+            void audioEngine.play();
+          } else {
+            void state.nextTrack();
           }
+        },
+        onPlayStateChange: (isPlaying) => {
+          set({ isPlaying });
+          const st = get();
+          void syncTrayState(
+            st.currentTrack ? `${st.currentTrack.title} - ${st.currentTrack.artist}` : null,
+            isPlaying,
+            st.settings.minimizeToTray
+          );
+        },
+        onError: (msg) => {
+          get().showToast(msg, 'error');
+        },
+        onNext: () => {
+          void get().nextTrack();
+        },
+        onPrev: () => {
+          void get().prevTrack();
+        },
+      });
+
+      const data = await loadAppData();
+      const realAutostart = await getAutostartEnabled().catch(() => data.settings.autostart);
+      const mergedSettings: PlayerSettings = {
+        ...data.settings,
+        autostart: realAutostart,
+      };
+
+      applyThemeToDom(mergedSettings.theme);
+      if (!themeMediaBound && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        themeMediaBound = true;
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemThemeChange = () => {
+          if (get().settings.theme === 'system') {
+            applyThemeToDom('system');
+          }
+        };
+        if (typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', onSystemThemeChange);
         }
-      }, 1000);
-    }
+      }
+      audioEngine.setVolume(mergedSettings.volume, false);
+
+      set({
+        initialized: true,
+        settings: mergedSettings,
+        favorites: data.favorites,
+        playlists: data.playlists,
+        history: data.history,
+        customSources: data.customSources,
+      });
+
+      if (data.customSources.length > 0) {
+        const runtimes = await lxSourceManager.syncSources(data.customSources);
+        set({ sourceRuntimes: runtimes });
+      }
+
+      void syncTrayState(null, false, mergedSettings.minimizeToTray);
+
+      void listenTrayActions((action) => {
+        const s = get();
+        if (action === 'toggle_play') {
+          void s.togglePlayPause();
+        } else if (action === 'next_track') {
+          void s.nextTrack();
+        } else if (action === 'prev_track') {
+          void s.prevTrack();
+        } else if (action === 'autostart_toggled') {
+          void getAutostartEnabled().then((enabled) => {
+            get().updateSettings({ autostart: enabled });
+          });
+        }
+      });
+
+      if (!sleepCheckTimer) {
+        sleepCheckTimer = setInterval(() => {
+          const { sleepTimerEndAt, isPlaying } = get();
+          if (sleepTimerEndAt && Date.now() >= sleepTimerEndAt) {
+            set({ sleepTimerMinutes: null, sleepTimerEndAt: null });
+            if (isPlaying) {
+              audioEngine.pause();
+              get().showToast('睡眠定时已到，已自动暂停播放', 'info');
+            }
+          }
+        }, 1000);
+      }
+    })();
+
+    return initPromiseRef;
   },
 
   setActivePage: (activePage) => set({ activePage }),
@@ -299,9 +311,15 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       searchQuery: keyword,
       submittedSearchQuery: keyword,
       searchNonce: s.searchNonce + 1,
+      searchResultsByTab: {},
       activePage: 'search',
     }));
   },
+  setSearchActiveTab: (searchActiveTab) => set({ searchActiveTab }),
+  setSearchResultsForTab: (tab, tracks) =>
+    set((s) => ({
+      searchResultsByTab: { ...s.searchResultsByTab, [tab]: tracks },
+    })),
   setImmersiveOpen: (immersiveOpen) => set({ immersiveOpen }),
   setQueueOpen: (queueOpen) => set({ queueOpen }),
 
@@ -318,6 +336,10 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   playTrack: async (track, list) => {
+    if (initPromiseRef) {
+      await initPromiseRef;
+    }
+    const sessionId = ++playSessionSeq;
     const state = get();
     let queue = state.queue;
     let index = state.currentIndex;
@@ -337,11 +359,13 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       }
     }
 
+    audioEngine.stop();
     set({
       queue,
       currentIndex: index,
       currentTrack: track,
       isLoadingTrack: true,
+      isPlaying: false,
       currentTime: 0,
       duration: track.duration || 0,
       lyrics: parseLrc(track.lrc),
@@ -353,11 +377,12 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
         playUrl = await lxSourceManager.resolveMusicUrl(track, state.settings.quality);
       }
 
-      // Async fetch lyric & cover if missing for custom-source tracks
-      let enrichedTrack = { ...track, url: playUrl };
+      if (sessionId !== playSessionSeq) return;
+
+      const enrichedTrack = { ...track, url: playUrl };
       if (!track.lrc && ['wy', 'tx', 'kw', 'kg', 'mg'].includes(track.platform)) {
         void lxSourceManager.resolveLyric(track).then((lrc) => {
-          if (lrc && get().currentTrack?.id === track.id) {
+          if (lrc && sessionId === playSessionSeq && get().currentTrack?.id === track.id) {
             set({
               lyrics: parseLrc(lrc),
               currentTrack: { ...get().currentTrack!, lrc },
@@ -367,16 +392,16 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
       }
       if (!track.cover && ['wy', 'tx', 'kw', 'kg', 'mg'].includes(track.platform)) {
         void lxSourceManager.resolvePic(track).then((pic) => {
-          if (pic && get().currentTrack?.id === track.id) {
+          if (pic && sessionId === playSessionSeq && get().currentTrack?.id === track.id) {
             set({ currentTrack: { ...get().currentTrack!, cover: pic } });
           }
         });
       }
 
-      // Ensure user switched tracks didn't overwrite us
-      if (get().currentTrack?.id !== track.id) return;
+      if (sessionId !== playSessionSeq) return;
 
       await audioEngine.loadAndPlay(enrichedTrack, playUrl, track.headers);
+      if (sessionId !== playSessionSeq) return;
       set({ isLoadingTrack: false });
 
       if (!track.isLive) {
@@ -384,9 +409,12 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
           ...enrichedTrack,
           addedAt: Date.now(),
         });
-        set({ history: nextHistory });
+        if (sessionId === playSessionSeq) {
+          set({ history: nextHistory });
+        }
       }
     } catch (err) {
+      if (sessionId !== playSessionSeq) return;
       set({ isLoadingTrack: false, isPlaying: false });
       get().showToast(err instanceof Error ? err.message : '播放失败', 'error');
     }
@@ -402,19 +430,23 @@ export const usePlayerStore = create<PlayerStoreState>((set, get) => ({
   },
 
   togglePlayPause: async () => {
-    const { isPlaying, currentTrack, queue } = get();
+    const { currentTrack, queue } = get();
     if (!currentTrack) {
       if (queue.length > 0) {
         await get().playTrack(queue[0], queue);
       }
       return;
     }
-    if (isPlaying) {
+    if (audioEngine.isActuallyPlaying()) {
       audioEngine.pause();
+      set({ isPlaying: false });
     } else {
-      await audioEngine.play().catch(async () => {
+      try {
+        await audioEngine.play();
+        set({ isPlaying: true });
+      } catch {
         await get().playTrack(currentTrack, queue);
-      });
+      }
     }
   },
 

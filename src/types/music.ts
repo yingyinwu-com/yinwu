@@ -146,10 +146,9 @@ export interface StorageStatus {
 
 export type AppPage =
   | 'discover'
-  | 'indie'
+  | 'search'
   | 'radio'
   | 'plaza'
-  | 'search'
   | 'sources'
   | 'library'
   | 'settings';

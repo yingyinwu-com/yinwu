@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { DiscoverPage } from './pages/DiscoverPage';
-import { IndiePage } from './pages/IndiePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlazaPage } from './pages/PlazaPage';
 import { RadioPage } from './pages/RadioPage';
@@ -22,14 +21,12 @@ export const App: React.FC = () => {
     switch (activePage) {
       case 'discover':
         return <DiscoverPage />;
-      case 'indie':
-        return <IndiePage />;
+      case 'search':
+        return <SearchPage />;
       case 'radio':
         return <RadioPage />;
       case 'plaza':
         return <PlazaPage />;
-      case 'search':
-        return <SearchPage />;
       case 'sources':
         return <SourcesPage />;
       case 'library':

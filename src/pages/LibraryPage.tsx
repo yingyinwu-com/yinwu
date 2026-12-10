@@ -7,7 +7,6 @@ export const LibraryPage: React.FC = () => {
   const favorites = usePlayerStore((s) => s.favorites);
   const playlists = usePlayerStore((s) => s.playlists);
   const history = usePlayerStore((s) => s.history);
-  const searchQuery = usePlayerStore((s) => s.searchQuery);
   const playList = usePlayerStore((s) => s.playList);
   const toggleFavorite = usePlayerStore((s) => s.toggleFavorite);
   const createUserPlaylist = usePlayerStore((s) => s.createUserPlaylist);
@@ -18,9 +17,10 @@ export const LibraryPage: React.FC = () => {
   const [tab, setTab] = useState<'favorites' | 'playlists' | 'history'>('favorites');
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [localFilter, setLocalFilter] = useState('');
 
   const filterByQuery = <T extends { title: string; artist: string }>(list: T[]): T[] => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = localFilter.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
       (item) =>
@@ -38,7 +38,15 @@ export const LibraryPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-xl font-bold">我的音乐空间</h2>
 
-        <div className="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="text"
+            value={localFilter}
+            onChange={(e) => setLocalFilter(e.target.value)}
+            placeholder="筛选收藏或历史..."
+            className="w-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
+          />
+          <div className="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800 p-1">
           <button
             type="button"
             onClick={() => setTab('favorites')}
@@ -77,6 +85,7 @@ export const LibraryPage: React.FC = () => {
             <History className="w-3.5 h-3.5" />
             <span>最近播放 ({history.length})</span>
           </button>
+        </div>
         </div>
       </div>
 

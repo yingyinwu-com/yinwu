@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Compass,
-  Disc3,
   Heart,
   ListMusic,
   Monitor,
@@ -25,7 +24,7 @@ interface LayoutProps {
 
 const DESKTOP_NAV: Array<{ id: AppPage; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'discover', label: '发现精选', icon: Compass },
-  { id: 'indie', label: '独立乐库', icon: Disc3 },
+  { id: 'search', label: '全网搜索', icon: Search },
   { id: 'radio', label: '电台 FM', icon: Radio },
   { id: 'plaza', label: '歌单与榜单', icon: ListMusic },
   { id: 'sources', label: '自定义音源', icon: PlugZap },
@@ -35,8 +34,8 @@ const DESKTOP_NAV: Array<{ id: AppPage; label: string; icon: React.ComponentType
 
 const MOBILE_NAV: Array<{ id: AppPage; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'discover', label: '精选', icon: Compass },
+  { id: 'search', label: '搜索', icon: Search },
   { id: 'radio', label: '电台', icon: Radio },
-  { id: 'indie', label: '乐库', icon: Disc3 },
   { id: 'plaza', label: '歌单', icon: ListMusic },
   { id: 'library', label: '我的', icon: Heart },
 ];
@@ -119,8 +118,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         {/* Main Workspace Area */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Top Bar */}
-          <header className="safe-top shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-slate-200/70 dark:border-slate-800/70 bg-white/70 dark:bg-slate-950/70 backdrop-blur-md">
-            <div className="flex items-center gap-2 md:hidden">
+          <header className="safe-top shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 border-b border-slate-200/70 dark:border-slate-800/70 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
+            <div className="flex items-center gap-2 md:hidden shrink-0">
               <img src="/icon.svg" alt="音屋" className="w-7 h-7 rounded-lg" />
               <span className="font-bold text-base">音屋</span>
             </div>
@@ -130,21 +129,21 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 e.preventDefault();
                 triggerGlobalSearch();
               }}
-              className="relative flex-1 max-w-md flex items-center"
+              className="flex-1 max-w-xl flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 pl-3.5 pr-1.5 py-1.5 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all"
             >
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索歌曲、歌手或电台，回车全网检索..."
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/80 pl-9 pr-16 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-inset focus:ring-emerald-500/25 transition-all"
+                className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-11 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 shrink-0 transition-colors"
                   title="清空"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -152,7 +151,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               )}
               <button
                 type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-1 text-xs font-medium transition-colors"
+                className="shrink-0 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 text-xs font-medium transition-colors"
                 title="全网搜索"
               >
                 搜索

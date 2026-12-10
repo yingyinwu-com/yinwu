@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Heart, Loader2, Play, Radio, RefreshCw, Search } from 'lucide-react';
 import { EqualizerBars } from '../components/EqualizerBars';
 import { fetchRadioStations, RADIO_CATEGORIES } from '../services/radioService';
@@ -8,7 +8,6 @@ import type { Track } from '../types/music';
 export const RadioPage: React.FC = () => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const searchQuery = usePlayerStore((s) => s.searchQuery);
   const favorites = usePlayerStore((s) => s.favorites);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const toggleFavorite = usePlayerStore((s) => s.toggleFavorite);
@@ -39,16 +38,7 @@ export const RadioPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryId]);
 
-  const displayedStations = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return stations;
-    return stations.filter(
-      (s) =>
-        s.title.toLowerCase().includes(q) ||
-        s.artist.toLowerCase().includes(q) ||
-        s.radioTags?.some((t) => t.toLowerCase().includes(q))
-    );
-  }, [stations, searchQuery]);
+  const displayedStations = stations;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
