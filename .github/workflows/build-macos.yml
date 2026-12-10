@@ -84,5 +84,6 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-mac-{0}', github.run_number)) }}
           name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'macOS 构建') }}"
+          body: "音屋（YinWu）跨平台原生音乐与电台播放器正式发布版。"
           generate_release_notes: false
           files: dist-macos/*.dmg
