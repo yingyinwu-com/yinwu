@@ -163,71 +163,98 @@ class LxSourceManager {
     return list.map((item) => item.sb);
   }
 
+  private async resolveFromSingleSandbox(
+    sandbox: LxSandboxInstance,
+    track: Track,
+    preferredQuality: AudioQuality
+  ): Promise<string> {
+    const platformInfo = sandbox.sources[track.platform];
+    const supportedQualities = platformInfo?.qualitys ?? ['128k', '320k'];
+    const startIndex = QUALITY_FALLBACK_ORDER.indexOf(preferredQuality);
+    const tryOrder = [
+      ...QUALITY_FALLBACK_ORDER.slice(Math.max(0, startIndex)),
+      ...QUALITY_FALLBACK_ORDER.slice(0, Math.max(0, startIndex)),
+    ].filter((q) => supportedQualities.includes(q));
+
+    const qualityList = tryOrder.length > 0 ? tryOrder : [preferredQuality];
+    let lastError = '未能解析出有效播放地址';
+
+    for (const quality of qualityList) {
+      try {
+        const res = await withTimeout(
+          sandbox.request({
+            source: track.platform,
+            action: 'musicUrl',
+            info: {
+              type: quality,
+              musicInfo: {
+                name: track.title,
+                singer: track.artist,
+                albumName: track.album,
+                songmid: track.songmid ?? track.id,
+                hash: track.songmid ?? track.id,
+                copyrightId: track.songmid ?? track.id,
+                interval: track.duration,
+                img: track.cover,
+              },
+            },
+          }),
+          SINGLE_SOURCE_REQUEST_TIMEOUT_MS,
+          '音源响应超时'
+        );
+
+        const validUrl = extractPlayableUrl(res);
+        if (validUrl) {
+          this.healthScores.set(
+            sandbox.sourceId,
+            Math.min(3, (this.healthScores.get(sandbox.sourceId) ?? 0) + 1)
+          );
+          return validUrl;
+        }
+        lastError = '音源未返回有效播放地址';
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
+        if (
+          lastError.includes('超时') ||
+          lastError.includes('网络请求失败') ||
+          lastError.includes('Failed')
+        ) {
+          break;
+        }
+      }
+    }
+
+    this.healthScores.set(
+      sandbox.sourceId,
+      Math.max(-3, (this.healthScores.get(sandbox.sourceId) ?? 0) - 1)
+    );
+    throw new Error(lastError);
+  }
+
   async resolveMusicUrl(track: Track, preferredQuality: AudioQuality): Promise<string> {
     const candidates = this.getOrderedCandidates(track.platform);
     if (candidates.length === 0) {
       throw new Error('请先在「自定义音源」中导入并启用支持该平台的音源脚本');
     }
 
-    const errors: string[] = [];
-    for (const sandbox of candidates) {
-      const platformInfo = sandbox.sources[track.platform];
-      const supportedQualities = platformInfo?.qualitys ?? ['128k', '320k'];
-      const startIndex = QUALITY_FALLBACK_ORDER.indexOf(preferredQuality);
-      const tryOrder = [
-        ...QUALITY_FALLBACK_ORDER.slice(Math.max(0, startIndex)),
-        ...QUALITY_FALLBACK_ORDER.slice(0, Math.max(0, startIndex)),
-      ].filter((q) => supportedQualities.includes(q));
-
-      const qualityList = tryOrder.length > 0 ? tryOrder : [preferredQuality];
-      let sourceFailedAll = true;
-
-      for (const quality of qualityList) {
-        try {
-          const res = await withTimeout(
-            sandbox.request({
-              source: track.platform,
-              action: 'musicUrl',
-              info: {
-                type: quality,
-                musicInfo: {
-                  name: track.title,
-                  singer: track.artist,
-                  albumName: track.album,
-                  songmid: track.songmid ?? track.id,
-                  hash: track.songmid ?? track.id,
-                  copyrightId: track.songmid ?? track.id,
-                  interval: track.duration,
-                  img: track.cover,
-                },
-              },
-            }),
-            SINGLE_SOURCE_REQUEST_TIMEOUT_MS,
-            '音源响应超时，自动切换下一个可用音源'
-          );
-
-          const validUrl = extractPlayableUrl(res);
-          if (validUrl) {
-            this.healthScores.set(sandbox.sourceId, Math.min(3, (this.healthScores.get(sandbox.sourceId) ?? 0) + 1));
-            sourceFailedAll = false;
-            return validUrl;
-          }
-        } catch (err) {
-          errors.push(err instanceof Error ? err.message : String(err));
-          // If network/timeout error occurs on first quality, immediately failover to next enabled source
-          const msg = errors[errors.length - 1] || '';
-          if (msg.includes('超时') || msg.includes('网络请求失败') || msg.includes('Failed')) {
-            break;
-          }
-        }
-      }
-
-      if (sourceFailedAll) {
-        this.healthScores.set(sandbox.sourceId, Math.max(-3, (this.healthScores.get(sandbox.sourceId) ?? 0) - 1));
-      }
+    if (candidates.length === 1) {
+      return this.resolveFromSingleSandbox(candidates[0], track, preferredQuality);
     }
 
-    throw new Error(errors[0] || '所有已启用音源均未能解析出有效播放地址');
+    // Race all enabled sources concurrently: the fastest valid playable URL wins immediately
+    try {
+      return await Promise.any(
+        candidates.map((sandbox) =>
+          this.resolveFromSingleSandbox(sandbox, track, preferredQuality)
+        )
+      );
+    } catch (aggErr) {
+      if (aggErr instanceof AggregateError && aggErr.errors.length > 0) {
+        const first = aggErr.errors[0];
+        throw new Error(first instanceof Error ? first.message : String(first));
+      }
+      throw new Error('所有已启用音源均未能解析出有效播放地址');
+    }
   }
 
   async resolveLyric(track: Track): Promise<string | null> {

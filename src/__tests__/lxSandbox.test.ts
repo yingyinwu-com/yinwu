@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setMockHttpTransport } from '../bridge/nativeBridge';
 import { parseLxScriptMetadata } from '../runtime/lxMetadata';
+import { lxSourceManager } from '../runtime/lxManager';
 import { createLxSandbox } from '../runtime/lxSandbox';
 import { aesDecrypt, aesEncrypt, bufferFrom, bufferToString, md5, zlibDeflate, zlibInflate } from '../runtime/lxUtils';
 import type { CustomSourceRecord, NativeHttpRequest } from '../types/music';
@@ -174,5 +175,41 @@ describe('LX v2.x 隔离沙箱与混淆加密脚本执行', () => {
     } finally {
       sandbox.dispose();
     }
+  });
+
+  it('多音源并发竞速：快速有效源在失效源与慢源同时存在时立即胜出', async () => {
+    const deadScript = `
+      /*! @name 失效源 */
+      lx.on(lx.EVENT_NAMES.request, () => Promise.reject(new Error('dead source')));
+      lx.send(lx.EVENT_NAMES.inited, { status: true, sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['320k'] } } });
+    `;
+    const slowScript = `
+      /*! @name 慢速源 */
+      lx.on(lx.EVENT_NAMES.request, () => new Promise((r) => setTimeout(() => r('https://slow.example/a.mp3'), 2500)));
+      lx.send(lx.EVENT_NAMES.inited, { status: true, sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['320k'] } } });
+    `;
+    const fastScript = `
+      /*! @name 极速有效源 */
+      lx.on(lx.EVENT_NAMES.request, () => new Promise((r) => setTimeout(() => r('https://fast.example/ok.mp3'), 20)));
+      lx.send(lx.EVENT_NAMES.inited, { status: true, sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['320k'] } } });
+    `;
+
+    const records: CustomSourceRecord[] = [
+      { id: 'dead', name: '失效源', version: '1.0.0', author: 'a', description: '', homepage: '', rawScript: deadScript, enabled: true, importedAt: 1 },
+      { id: 'slow', name: '慢速源', version: '1.0.0', author: 'a', description: '', homepage: '', rawScript: slowScript, enabled: true, importedAt: 2 },
+      { id: 'fast', name: '极速有效源', version: '1.0.0', author: 'a', description: '', homepage: '', rawScript: fastScript, enabled: true, importedAt: 3 },
+    ];
+
+    await lxSourceManager.syncSources(records);
+    const start = Date.now();
+    const url = await lxSourceManager.resolveMusicUrl(
+      { id: '1', title: '七里香', artist: '周杰伦', album: '七里香', duration: 299, platform: 'wy' },
+      '320k'
+    );
+    const elapsed = Date.now() - start;
+
+    expect(url).toBe('https://fast.example/ok.mp3');
+    expect(elapsed).toBeLessThan(800);
+    await lxSourceManager.syncSources([]);
   });
 });
