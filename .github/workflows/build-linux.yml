@@ -11,6 +11,11 @@ on:
         required: false
         default: false
         type: boolean
+      release_tag:
+        description: '可选：指定要补充上传的 Release 标签（如 v1.0.3）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -77,11 +82,11 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
 
       - name: 发布到 GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true || inputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.0-linux-{0}', github.run_number) }}
-          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Linux 构建' }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-linux-{0}', github.run_number)) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'Linux 构建') }}"
           generate_release_notes: true
           files: |
             src-tauri/target/release/bundle/appimage/*.AppImage

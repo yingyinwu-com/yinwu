@@ -57,39 +57,34 @@ jobs:
           npm test
           npm run build:web
 
-      - name: 初始化 iOS 工程并应用后台音频补丁
+      - name: 初始化 iOS 工程并应用无签名与后台音频补丁
         run: |
           npx tauri ios init --ci
           python3 scripts/patch_ios_project.py
 
-      - name: 编译无签名 xcarchive 并打包标准 IPA
+      - name: 编译无签名 iOS 应用并打包标准 IPA
         run: |
-          PROJECT_PATH=$(find src-tauri/gen/apple -maxdepth 1 -name "*.xcodeproj" | head -n 1)
-          echo "Detected Xcode project: $PROJECT_PATH"
-          SCHEME_NAME=$(xcodebuild -list -json -project "$PROJECT_PATH" | python3 -c "
-          import json, sys
-          data = json.load(sys.stdin)
-          schemes = data.get('project', {}).get('schemes', [])
-          ios_schemes = [s for s in schemes if s.endswith('_iOS')]
-          print(ios_schemes[0] if ios_schemes else (schemes[0] if schemes else ''))
-          ")
-          echo "Detected Xcode scheme: $SCHEME_NAME"
+          # Tauri CLI starts cli-options-server.json and drives xcodebuild archive;
+          # exportArchive may fail without an Apple cert, so we capture the compiled .app directly.
+          set +e
+          APPLE_DEVELOPMENT_TEAM="0000000000" npx tauri ios build --ci --export-method debugging --config '{"bundle":{"iOS":{"developmentTeam":"0000000000"}}}'
+          BUILD_RC=$?
+          set -e
+          echo "tauri ios build exited with code $BUILD_RC; searching for compiled .app..."
 
-          xcodebuild archive \
-            -project "$PROJECT_PATH" \
-            -scheme "$SCHEME_NAME" \
-            -sdk iphoneos \
-            -destination "generic/platform=iOS" \
-            -configuration Release \
-            -archivePath "build/YinWu.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            AD_HOC_CODE_SIGNING_ALLOWED=NO
+          APP_PATH=$(find src-tauri/gen/apple/build -name "*.app" -type d | grep -E "Release-iphoneos|ArchiveIntermediates/.*/Applications|arm64" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find "$HOME/Library/Developer/Xcode/DerivedData" -name "*.app" -type d | grep -E "Release-iphoneos|ArchiveIntermediates/.*/Applications" | head -n 1)
+          fi
 
-          APP_PATH=$(find build/YinWu.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
-          echo "Packaged .app: $APP_PATH"
+          # Ensure CODE_SIGNING_ALLOWED=NO fallback build if needed
+          if [ -z "$APP_PATH" ]; then
+            echo "Fallback: no .app found from tauri ios build, inspecting build dirs:"
+            find src-tauri/gen/apple -maxdepth 4
+            exit 1
+          fi
 
+          echo "Found compiled .app bundle: $APP_PATH"
           rm -rf build/ipa_stage dist-ios
           mkdir -p build/ipa_stage/Payload dist-ios
           cp -R "$APP_PATH" build/ipa_stage/Payload/
@@ -103,10 +98,10 @@ jobs:
           path: dist-ios/yinwu-ios.ipa
 
       - name: 发布到 GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true || inputs.publish_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || format('v1.0.0-ios-{0}', github.run_number)) }}
-          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (github.event.inputs.release_tag != '' && github.event.inputs.release_tag || 'iOS 构建') }}"
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || format('v1.0.0-ios-{0}', github.run_number)) }}
+          name: "音屋 YinWu ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || (inputs.release_tag != '' && inputs.release_tag || 'iOS 构建') }}"
           generate_release_notes: true
           files: dist-ios/yinwu-ios.ipa

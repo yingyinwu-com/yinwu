@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """
-Patch the generated Tauri v2 iOS project Info.plist after `tauri ios init`
-to enable background audio playback (`UIBackgroundModes: ["audio"]`) and
-HTTP/HTTPS audio stream compatibility (`NSAppTransportSecurity`).
+Patch the generated Tauri v2 iOS project (`src-tauri/gen/apple`) after
+`tauri ios init`:
+1. Enable background audio playback (`UIBackgroundModes: ["audio"]`) and
+   permissive media transport (`NSAppTransportSecurity`) in Info.plist.
+2. Disable mandatory Xcode code signing inside `project.pbxproj` so
+   `tauri ios build` can produce an unsigned `.app` ready to be packaged
+   into `yinwu-ios.ipa` for TrollStore / E-Sign / Sideloadly / AltStore.
 """
 
 from __future__ import annotations
 
 import plistlib
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +39,48 @@ def patch_plist(plist_path: Path) -> None:
     print(f"Patched iOS Info.plist: {plist_path}")
 
 
+def patch_pbxproj(pbxproj_path: Path) -> None:
+    content = pbxproj_path.read_text(encoding="utf-8")
+
+    # Switch automatic signing to manual unsigned settings
+    content = re.sub(
+        r"CODE_SIGN_STYLE\s*=\s*Automatic\s*;",
+        "CODE_SIGN_STYLE = Manual;",
+        content,
+    )
+    content = re.sub(
+        r'DEVELOPMENT_TEAM\s*=\s*[^;]*;',
+        'DEVELOPMENT_TEAM = "";',
+        content,
+    )
+    content = re.sub(
+        r'"CODE_SIGN_IDENTITY(?:\[[^\]]+\])?"\s*=\s*[^;]*;',
+        '"CODE_SIGN_IDENTITY" = "";',
+        content,
+    )
+    content = re.sub(
+        r'CODE_SIGN_IDENTITY\s*=\s*[^;]*;',
+        'CODE_SIGN_IDENTITY = "";',
+        content,
+    )
+
+    unsigned_flags = (
+        "\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n"
+        "\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n"
+        "\t\t\t\tAD_HOC_CODE_SIGNING_ALLOWED = NO;\n"
+        '\t\t\t\tCODE_SIGN_IDENTITY = "";\n'
+    )
+
+    if "CODE_SIGNING_ALLOWED = NO;" not in content:
+        content = content.replace(
+            "buildSettings = {\n",
+            "buildSettings = {\n" + unsigned_flags,
+        )
+
+    pbxproj_path.write_text(content, encoding="utf-8")
+    print(f"Patched unsigned build settings in: {pbxproj_path}")
+
+
 def main() -> None:
     if not IOS_GEN.exists():
         raise FileNotFoundError(f"iOS project directory not found: {IOS_GEN}")
@@ -45,6 +92,10 @@ def main() -> None:
     for p in plists:
         if "Tests" not in str(p):
             patch_plist(p)
+
+    pbxprojs = list(IOS_GEN.rglob("project.pbxproj"))
+    for pbx in pbxprojs:
+        patch_pbxproj(pbx)
 
 
 if __name__ == "__main__":
